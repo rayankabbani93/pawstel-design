@@ -232,6 +232,23 @@ footer p{font-size:12.5px;color:var(--ink-soft);font-weight:700;margin:14px 0 0}
 .sheet textarea{width:100%;height:210px;border-radius:16px;border:2px solid var(--lav);background:#fff;padding:12px;font:600 13.5px/1.45 var(--body);color:var(--ink);resize:none;-webkit-user-select:text;user-select:text}
 .sheet .row{display:flex;gap:8px;margin-top:10px}
 .sheet .row .btn{height:48px;font-size:15.5px;margin:0}
+/* order sheet: picture + actions */
+.sheet.order{position:relative;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;-webkit-overflow-scrolling:touch;padding-top:16px}
+.sheet-x{position:absolute;right:12px;top:12px;width:36px;height:36px;border-radius:50%;background:#fff;border:2px solid var(--line);font:800 20px/1 var(--body);color:var(--ink2);display:grid;place-items:center}
+.sheet.order h3{padding-right:40px}
+.order-img{display:block;width:100%;max-height:52vh;object-fit:contain;border-radius:18px;background:#fff;border:2px solid var(--line);margin:4px 0 10px;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
+.steps{margin:0 0 6px;padding:0 0 0 20px;font-size:13.5px;font-weight:700;color:var(--ink2);line-height:1.45}
+.steps li{margin:2px 0}
+.sheet .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.sheet .grid2 .btn{height:46px;font-size:14.5px;margin:0;padding:0 8px}
+.sheet .grid2 .btn[hidden]{display:none}
+.sheet .btn-wa.full{display:flex;width:100%;height:52px;margin-top:10px;font-size:16px}
+.btn-ziina{display:flex;width:100%;height:50px;margin-top:8px;font-size:15.5px;background:#fff;border:2.5px solid var(--ink2);color:var(--ink)}
+.btn-ziina[hidden],.zi-note[hidden]{display:none}
+.zi-note{font-size:12.5px !important;margin:6px 0 0 !important}
+.sheet details{margin-top:10px}
+.sheet summary{font-size:13px;font-weight:800;color:var(--ink-soft);cursor:pointer}
+.sheet details textarea{margin-top:8px;height:180px}
 
 @media (max-height:640px){.stage-card{position:relative;top:0}}
 @media (min-width:700px){
@@ -403,14 +420,25 @@ footer p{font-size:12.5px;color:var(--ink-soft);font-weight:700;margin:14px 0 0}
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <div class="sheet-bg" id="sheet" hidden>
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
-    <h3 id="sheetTitle">Copy your design</h3>
-    <p>We could not copy automatically. Select the text below, copy it, then paste it in WhatsApp.</p>
-    <textarea id="sheetText" readonly aria-label="Your order summary"></textarea>
-    <div class="row">
-      <button type="button" class="btn btn-share" id="sheetClose">Close</button>
-      <a class="btn btn-wa" id="sheetWa" target="_blank" rel="noopener"><svg class="i"><use href="#i-wa"/></svg>Open WhatsApp</a>
+  <div class="sheet order" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <button type="button" class="sheet-x" id="sheetClose" aria-label="Close">&times;</button>
+    <h3 id="sheetTitle">Your order picture 🐾</h3>
+    <p id="sheetMsg">Send this picture with your order text on WhatsApp, so we see your exact design.</p>
+    <img class="order-img" id="orderImg" alt="Picture of your Pawstel order with the collar, letters, size and total">
+    <ol class="steps">
+      <li id="stepCopy">Your order text is copied. Tap <b>Open WhatsApp</b> and paste it.</li>
+      <li id="stepPic">Attach this picture in the same chat (tap <b>Save image</b> first, or long-press the picture).</li>
+    </ol>
+    <div class="grid2">
+      <button type="button" class="btn btn-share" id="sheetShare" hidden><svg class="i"><use href="#i-share"/></svg>Send picture</button>
+      <button type="button" class="btn btn-share" id="sheetSave">Save image</button>
+      <button type="button" class="btn btn-share" id="sheetCopyImg" hidden>Copy picture</button>
+      <button type="button" class="btn btn-share" id="sheetCopy">Copy order text</button>
     </div>
+    <a class="btn btn-wa full" id="sheetWa" target="_blank" rel="noopener"><svg class="i"><use href="#i-wa"/></svg>Open WhatsApp</a>
+    <a class="btn btn-ziina" id="sheetZiina" target="_blank" rel="noopener" hidden>Pay with Ziina</a>
+    <p class="zi-note" id="ziinaNote" hidden>After paying, please still send us the picture on WhatsApp so we can make your collar.</p>
+    <details><summary>Show order text</summary><textarea id="sheetText" readonly aria-label="Your order summary"></textarea></details>
   </div>
 </div>
 
@@ -420,6 +448,9 @@ footer p{font-size:12.5px;color:var(--ink-soft);font-weight:700;margin:14px 0 0}
 <script>
 const WHATSAPP_URL = "https://wa.me/message/GEXG6PBFNRE2K1";
 const WEBSITE_URL  = "https://pawstel.sitesplaced.site/";
+/* Ziina: INACTIVE until Yasmina sends her real link (e.g. her own pay.ziina.com/... link from the Ziina app).
+   Leave empty = no Pay button. Never put a guessed or placeholder link here. */
+const ZIINA_URL = "";
 
 const PRICES = { COLLAR: 105, LETTER: 5, LEASH: 79, HARNESS: 130, TRIO: 290 };
 const MAX_LETTERS = 10;
@@ -502,21 +533,24 @@ function cycleLetter(i) {
 function setSize(s)    { state.size = s; emit(); }
 function toggle(k)     { state[k] = !state[k]; emit(); }
 
-function buildSummary(s) {
+function buildSummary(s, meta) {
   s = s || state;
   const p = calcPrice(s.name, s.leash, s.harness);
   const L = [];
-  L.push("🐾 Pawstel order");
+  L.push("🐾 Pawstel order" + (meta ? " " + meta.id : ""));
+  if (meta) L.push(meta.when + " (Dubai)");
   L.push("");
   L.push("Dog's name: " + (s.name || "(no name, plain collar)"));
   if (s.name) L.push("Letters: " + s.name.split("").map((ch, i) => ch + " (" + s.letters[i] + ")").join(", "));
   L.push("Collar colour: " + s.collar);
   L.push("Size: " + sizeLabel(s.size));
   L.push("Add-ons: " + (p.trio ? "Trio set (collar + leash + harness)" : s.leash ? "Leash" : s.harness ? "Harness" : "None"));
+  if (s.leash || s.harness) L.push((s.leash && s.harness ? "Leash & harness" : s.leash ? "Leash" : "Harness") + " colour: " + s.collar + " (matches the collar)");
   L.push("");
   p.items.forEach(it => L.push(it.label + ": " + aed(it.amount)));
   L.push("Total: " + aed(p.total));
   L.push("Free UAE delivery");
+  if (meta) { L.push(""); L.push("📸 My order picture " + meta.id + " is attached."); }
   return L.join("\n");
 }
 
@@ -670,25 +704,96 @@ function legacyCopy(text) {
     return ok;
   } catch (e) { return false; }
 }
-function showSheet(text) {
-  $("sheetText").value = text; $("sheetWa").href = WHATSAPP_URL; $("sheet").hidden = false;
-  setTimeout(() => { const ta = $("sheetText"); ta.focus(); ta.select(); }, 60);
+/* ---------- order on WhatsApp: order picture + copied text ----------
+   wa.me/message links cannot carry an image or text, so on every Order tap we:
+   1) copy the full order text, 2) draw the order picture, 3) on phones open the share sheet with the
+   picture (pick WhatsApp, then the Pawstel chat), and 4) ALWAYS show the picture in a sheet with
+   Save / Copy / Open WhatsApp, so the picture is never lost if sharing is cancelled or unsupported. */
+const isTouch = () => (navigator.maxTouchPoints || 0) > 0 && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent + (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform) ? " iPad" : ""));
+const canShareFile = f => { try { return !!(f && navigator.share && navigator.canShare && navigator.canShare({ files: [f] })); } catch (e) { return false; } };
+function newOrderId() {
+  const A = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ", r = new Uint8Array(5);
+  (window.crypto && crypto.getRandomValues) ? crypto.getRandomValues(r) : r.forEach((_, i) => r[i] = Math.random() * 256);
+  return "PW-" + Array.from(r, v => A[v % A.length]).join("");
+}
+function dubaiTime(d) {
+  try {
+    return new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dubai", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
+  } catch (e) { return d.toISOString().slice(0, 16).replace("T", " ") + " UTC"; }
+}
+function copyText(text, onFail) {
+  const ok = legacyCopy(text);
+  let pending = null;
+  try { if (navigator.clipboard && navigator.clipboard.writeText) pending = navigator.clipboard.writeText(text); } catch (e) { pending = null; }
+  if (pending) pending.catch(() => { if (!ok && onFail) onFail(); });
+  else if (!ok && onFail) onFail();
+  return ok || !!pending;
+}
+let lastOrder = null;
+function prepareOrder() {
+  const meta = { id: newOrderId(), when: dubaiTime(new Date()) };
+  const o = { meta, text: buildSummary(state, meta), total: calcPrice(state.name, state.leash, state.harness).total, file: null, url: "" };
+  try {
+    const c = buildOrderCard(meta);
+    o.url = c.toDataURL("image/png");
+    o.file = dataUrlToFile(o.url, "pawstel-order-" + meta.id + ".png");
+  } catch (e) { console.error(e); }
+  return (lastOrder = o);
+}
+function openOrderSheet(o, copied) {
+  $("sheetText").value = o.text;
+  $("sheetWa").href = WHATSAPP_URL;
+  const img = $("orderImg");
+  if (o.url) { img.src = o.url; img.hidden = false; } else img.hidden = true;
+  $("stepCopy").innerHTML = copied
+    ? "Your order text is copied. Tap <b>Open WhatsApp</b> and paste it."
+    : "Tap <b>Copy order text</b>, then <b>Open WhatsApp</b> and paste it.";
+  $("sheetShare").hidden = !(isTouch() && canShareFile(o.file));
+  $("sheetCopyImg").hidden = isTouch() || !(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) || !o.file;
+  $("stepPic").innerHTML = !$("sheetShare").hidden
+    ? "Send this picture to the same chat with <b>Send picture</b> (pick WhatsApp, then Pawstel), or save it and attach it."
+    : !$("sheetCopyImg").hidden
+      ? "Attach this picture in the same chat: <b>Copy picture</b> and paste it, or <b>Save image</b> and attach it."
+      : "Attach this picture in the same chat (tap <b>Save image</b> first, or long-press the picture).";
+  const zOk = /^https:\/\/[^\s"'<>]+$/.test(ZIINA_URL);
+  $("sheetZiina").hidden = $("ziinaNote").hidden = !zOk;
+  if (zOk) { $("sheetZiina").href = ZIINA_URL; $("sheetZiina").textContent = "Pay " + aed(o.total) + " with Ziina"; }
+  $("sheet").hidden = false;
+  $("sheet").querySelector(".sheet").scrollTop = 0;
+}
+function shareOrderPicture(o) {
+  return navigator.share({ files: [o.file], text: o.text, title: "Pawstel order " + o.meta.id })
+    .then(() => toast("Picture shared. Paste the order text in the same chat if it is missing", 4200),
+          err => { if (err && err.name === "AbortError") toast("Picture not sent. Save it below and attach it in WhatsApp", 4200); else toast("Save the picture below and attach it in WhatsApp", 4200); });
 }
 $("sheetClose").addEventListener("click", () => { $("sheet").hidden = true; });
 $("sheet").addEventListener("click", e => { if (e.target === $("sheet")) $("sheet").hidden = true; });
+$("sheetShare").addEventListener("click", () => { if (lastOrder && canShareFile(lastOrder.file)) shareOrderPicture(lastOrder); });
+$("sheetSave").addEventListener("click", () => {
+  if (!lastOrder || !lastOrder.file) { toast("Sorry, could not create the picture"); return; }
+  // On phones the share sheet has "Save Image"; elsewhere a normal download. Long-press the picture also works.
+  if (isTouch() && canShareFile(lastOrder.file)) navigator.share({ files: [lastOrder.file] }).catch(() => {});
+  else downloadFile(lastOrder.file, "Picture saved. Attach it in your WhatsApp chat with us");
+});
+$("sheetCopy").addEventListener("click", () => {
+  if (!lastOrder) return;
+  if (copyText(lastOrder.text, () => { const d = $("sheet").querySelector("details"); d.open = true; $("sheetText").select(); }))
+    toast("Order text copied. Paste it in WhatsApp");
+  else { const d = $("sheet").querySelector("details"); d.open = true; $("sheetText").focus(); $("sheetText").select(); }
+});
+$("sheetCopyImg").addEventListener("click", () => {
+  if (!lastOrder || !lastOrder.file) return;
+  navigator.clipboard.write([new ClipboardItem({ "image/png": lastOrder.file })])
+    .then(() => toast("Picture copied. Paste it in the WhatsApp chat (Ctrl/Cmd + V)", 4200), () => toast("Could not copy the picture. Use Save image instead"));
+});
 
 $("orderBtn").addEventListener("click", () => {
-  const text = buildSummary();
-  const COPIED = "Design copied, just paste it in WhatsApp";
-  // Everything here runs synchronously inside the tap, so the copy succeeds before the new tab
-  // takes focus and the new tab is never popup-blocked.
-  const copiedNow = legacyCopy(text);
-  let pending = null;
-  try { if (navigator.clipboard && navigator.clipboard.writeText) pending = navigator.clipboard.writeText(text); } catch (e) { pending = null; }
-  if (copiedNow) { toast(COPIED); if (pending) pending.catch(() => {}); }
-  else if (pending) pending.then(() => toast(COPIED), () => showSheet(text));
-  else showSheet(text);
-  window.open(WHATSAPP_URL, "_blank", "noopener");
+  // Runs synchronously inside the tap so copying and the share sheet are allowed.
+  const o = prepareOrder();
+  const copied = copyText(o.text);
+  openOrderSheet(o, copied);
+  if (isTouch() && canShareFile(o.file)) shareOrderPicture(o);
+  else toast(copied ? "Order text copied. Open WhatsApp, paste it and attach your order picture" : "Save your order picture and send it with the order text on WhatsApp", 4600);
 });
 
 /* ---------- share card (1080 x 1350 PNG) ---------- */
@@ -812,16 +917,139 @@ function buildShareCard() {
   ctx.fillText("@pawstel.ae  ·  pawstel.sitesplaced.site", W / 2, 1312);
   return c;
 }
-function canvasToFile(c, filename) {            // synchronous, so the tap gesture is still live for navigator.share
-  const data = c.toDataURL("image/png").split(",")[1], bin = atob(data), u8 = new Uint8Array(bin.length);
+function dataUrlToFile(dataUrl, filename) {     // synchronous, so the tap gesture is still live for navigator.share
+  const bin = atob(dataUrl.split(",")[1]), u8 = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
   return new File([u8], filename, { type: "image/png" });
 }
-function downloadFile(file) {
+function canvasToFile(c, filename) { return dataUrlToFile(c.toDataURL("image/png"), filename); }
+function downloadFile(file, msg) {
   const url = URL.createObjectURL(file), a = document.createElement("a");
   a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
-  toast("Design saved to your downloads");
+  toast(msg || "Design saved to your downloads");
+}
+
+/* ---------- order card (1080 wide PNG Yasmina can read on her phone) ---------- */
+function fitText(ctx, txt, maxW, font, size) {
+  let s = size; ctx.font = font.replace("{s}", s);
+  while (ctx.measureText(txt).width > maxW && s > 18) { s -= 2; ctx.font = font.replace("{s}", s); }
+  return s;
+}
+function inkOn(hex) {                            // dark ink on pastels, white only on deep colours
+  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? "#2C1B4A" : "#FFFFFF";
+}
+function buildOrderCard(meta) {
+  const s = state, p = calcPrice(s.name, s.leash, s.harness);
+  const W = 1080, n = s.name.length, items = p.items.length;
+  const H = 1550 + items * 64 + (s.leash || s.harness ? 44 : 0);
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const ctx = c.getContext("2d"), INK = "#2C1B4A", SOFT = "#6A5A8C";
+  ctx.fillStyle = "#FFF8F0"; ctx.fillRect(0, 0, W, H);
+  [[-40, 40, 220, "#E3D5F2"], [1100, 60, 220, "#CFE7F1"], [-70, H * .55, 200, "#FBD9E3"], [1130, H * .62, 230, "#FBEDB8"]].forEach(b => {
+    ctx.globalAlpha = .5; ctx.fillStyle = b[3]; ctx.beginPath(); ctx.arc(b[0], b[1], b[2], 0, Math.PI * 2); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+  sparkle(ctx, 112, 96, 22, "#F5CC74"); sparkle(ctx, 975, 150, 16, "#B1D1EE");
+  ctx.fillStyle = "#E9A19B"; heartPath(ctx, 960, 80, 40); ctx.fill();
+
+  // header: wordmark + order ref
+  drawWordmark(ctx, W / 2, 118, 96);
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.font = "800 30px Nunito, sans-serif";
+  const ref = "Order " + meta.id + "  ·  " + meta.when + " (Dubai)", rw = ctx.measureText(ref).width + 56;
+  ctx.fillStyle = "#fff"; rr(ctx, W / 2 - rw / 2, 150, rw, 56, 28); ctx.fill();
+  ctx.lineWidth = 3; ctx.strokeStyle = "#C9B6E0"; ctx.stroke();
+  ctx.fillStyle = INK; ctx.fillText(ref, W / 2, 179);
+
+  // product window with this exact design
+  const px = 60, py = 236, pw = 960, ph = 470;
+  ctx.save(); ctx.shadowColor = "rgba(56,40,88,.18)"; ctx.shadowBlur = 40; ctx.shadowOffsetY = 16;
+  ctx.fillStyle = "#fff"; rr(ctx, px, py, pw, ph, 48); ctx.fill(); ctx.restore();
+  const g = ctx.createRadialGradient(W / 2, py + 60, 40, W / 2, py + ph / 2, 600);
+  g.addColorStop(0, "#FFFFFF"); g.addColorStop(.5, "#FDF6FB"); g.addColorStop(1, "#F1E6FA");
+  ctx.fillStyle = g; rr(ctx, px + 10, py + 10, pw - 20, ph - 20, 40); ctx.fill();
+  let snap = null;
+  try { snap = Pawstel.scene && Pawstel.scene.snapshot(pw - 20, ph - 20); } catch (e) { snap = null; }
+  if (snap) ctx.drawImage(snap, px + 10, py + 10, pw - 20, ph - 20);
+  else drawCollar2D(ctx, W / 2, py + ph / 2, 760, s);
+
+  // details card
+  let y = py + ph + 34;
+  const cx0 = 60, cw = 960;
+  const detailH = 470 + (s.leash || s.harness ? 44 : 0);
+  ctx.save(); ctx.shadowColor = "rgba(56,40,88,.12)"; ctx.shadowBlur = 30; ctx.shadowOffsetY = 10;
+  ctx.fillStyle = "#fff"; rr(ctx, cx0, y, cw, detailH, 40); ctx.fill(); ctx.restore();
+  const LX = cx0 + 44, VX = cx0 + 300, VW = cw - 300 - 44;
+  const label = (txt, yy) => { ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.font = "800 28px Nunito, sans-serif"; ctx.fillStyle = SOFT; ctx.fillText(txt, LX, yy); };
+  // dog name
+  y += 58; label("Dog's name", y);
+  ctx.fillStyle = INK; ctx.textAlign = "left";
+  fitText(ctx, s.name || "No name (plain collar)", VW, "700 {s}px Fredoka, sans-serif", s.name ? 54 : 36);
+  ctx.fillText(s.name || "No name (plain collar)", VX, y + 2);
+  // letters with colours
+  y += 50; label("Letters", y + 54);
+  if (n) {
+    const gap = 10, sz = Math.min(92, Math.floor((VW - gap * (n - 1)) / n));
+    s.name.split("").forEach((ch, i) => {
+      const x = VX + i * (sz + gap), col = HEX[s.letters[i]];
+      ctx.fillStyle = "rgba(44,27,74,.12)"; rr(ctx, x, y + 6, sz, sz, sz * .26); ctx.fill();
+      ctx.fillStyle = col; rr(ctx, x, y, sz, sz, sz * .26); ctx.fill();
+      ctx.fillStyle = inkOn(col); ctx.textAlign = "center"; ctx.font = "700 " + Math.round(sz * .58) + "px Fredoka, sans-serif";
+      ctx.fillText(ch, x + sz / 2, y + sz / 2 + 2);
+      ctx.fillStyle = INK; ctx.font = "800 20px Nunito, sans-serif";
+      const nm = s.letters[i], room = sz + gap - 2;
+      if (ctx.measureText(nm).width <= room || nm.indexOf(" ") < 0) { fitText(ctx, nm, room, "800 {s}px Nunito, sans-serif", 20); ctx.fillText(nm, x + sz / 2, y + sz + 22); }
+      else { const parts = nm.split(" "); ctx.font = "800 18px Nunito, sans-serif"; ctx.fillText(parts[0], x + sz / 2, y + sz + 18); ctx.fillText(parts.slice(1).join(" "), x + sz / 2, y + sz + 38); }
+    });
+  } else { ctx.fillStyle = INK; ctx.font = "800 30px Nunito, sans-serif"; ctx.textAlign = "left"; ctx.fillText("None", VX, y + 54); }
+  y += 150;
+  // collar colour
+  label("Collar colour", y);
+  ctx.fillStyle = HEX[s.collar]; ctx.beginPath(); ctx.arc(VX + 22, y, 22, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 3; ctx.strokeStyle = "rgba(44,27,74,.15)"; ctx.stroke();
+  ctx.fillStyle = INK; ctx.textAlign = "left"; ctx.font = "800 34px Nunito, sans-serif"; ctx.fillText(s.collar, VX + 60, y + 1);
+  // size
+  y += 66; label("Size", y);
+  ctx.fillStyle = INK; ctx.font = "800 34px Nunito, sans-serif"; ctx.fillText(sizeLabel(s.size), VX, y + 1);
+  // add-ons
+  y += 66; label("Add-ons", y);
+  ctx.fillStyle = INK; ctx.font = "800 34px Nunito, sans-serif";
+  const addon = p.trio ? "Trio set: collar + leash + harness" : s.leash ? "Matching leash" : s.harness ? "Matching harness" : "None";
+  fitText(ctx, addon, VW, "800 {s}px Nunito, sans-serif", 34); ctx.fillText(addon, VX, y + 1);
+  if (s.leash || s.harness) {
+    y += 44; ctx.font = "700 26px Nunito, sans-serif"; ctx.fillStyle = SOFT;
+    ctx.fillText((s.leash && s.harness ? "Leash & harness" : s.leash ? "Leash" : "Harness") + " in " + s.collar + ", matching the collar", VX, y);
+  }
+
+  // price card
+  y = py + ph + 34 + detailH + 26;
+  const priceH = 70 + items * 64 + 150;
+  ctx.fillStyle = "#F4EEFB"; rr(ctx, cx0, y, cw, priceH, 40); ctx.fill();
+  y += 60;
+  p.items.forEach(it => {
+    ctx.textAlign = "left"; ctx.fillStyle = INK; ctx.font = "800 32px Nunito, sans-serif";
+    ctx.fillText(it.label, LX, y);
+    if (it.sub) { const lw = ctx.measureText(it.label).width; ctx.font = "700 24px Nunito, sans-serif"; ctx.fillStyle = SOFT; ctx.fillText("  " + it.sub, LX + lw, y + 2); }
+    ctx.textAlign = "right"; ctx.fillStyle = INK; ctx.font = "800 32px Nunito, sans-serif"; ctx.fillText(aed(it.amount), cx0 + cw - 44, y);
+    y += 64;
+  });
+  ctx.strokeStyle = "#D9CCEB"; ctx.lineWidth = 3; ctx.setLineDash([10, 10]);
+  ctx.beginPath(); ctx.moveTo(LX, y - 24); ctx.lineTo(cx0 + cw - 44, y - 24); ctx.stroke(); ctx.setLineDash([]);
+  y += 30;
+  ctx.textAlign = "left"; ctx.fillStyle = INK; ctx.font = "700 46px Fredoka, sans-serif"; ctx.fillText("Total", LX, y);
+  ctx.textAlign = "right"; ctx.font = "700 64px Fredoka, sans-serif"; ctx.fillText(aed(p.total), cx0 + cw - 44, y);
+  y += 62;
+  ctx.font = "800 26px Nunito, sans-serif"; const d = "Free UAE delivery", dw = ctx.measureText(d).width + 48;
+  ctx.fillStyle = "#F5CC74"; rr(ctx, cx0 + cw - 44 - dw, y - 24, dw, 48, 24); ctx.fill();
+  ctx.fillStyle = INK; ctx.textAlign = "center"; ctx.fillText(d, cx0 + cw - 44 - dw / 2, y);
+  ctx.textAlign = "left"; ctx.font = "700 24px Nunito, sans-serif"; ctx.fillStyle = SOFT; ctx.fillText("Letters AED 5 each", LX, y);
+
+  // footer
+  ctx.textAlign = "center"; ctx.font = "800 26px Nunito, sans-serif"; ctx.fillStyle = SOFT;
+  ctx.fillText("@pawstel.ae  ·  pawstel.sitesplaced.site", W / 2, H - 40);
+  return c;
 }
 $("shareBtn").addEventListener("click", () => {
   let file;
@@ -837,6 +1065,7 @@ $("shareBtn").addEventListener("click", () => {
   }
 });
 Pawstel.buildShareCard = buildShareCard;
+Pawstel.buildOrderCard = buildOrderCard; Pawstel.prepareOrder = prepareOrder;
 </script>
 
 <!-- =====================================================================
@@ -868,11 +1097,13 @@ const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 /* collar dimensions (scene units) */
 const R0 = 1.5, BAND_H = 0.62, BAND_T = 0.1, CAP_H = 0.4, GAP = 0.045;
 const TH_BUCKLE = 1.2, TH_RING = -1.2, LETTER_ZONE = 0.72;         // radians from the front
+const LIGHT = { hemi: 0.42, key: 0.6, fill: 0.22, front: 0.3 };
+const EMISSIVE_LIFT = 0.42, ENV_I = 0.25;
 const SIZE_SCALE = { XS: 0.86, S: 0.93, M: 1, L: 1.07, XL: 1.14, Cat: 0.82 };
 
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, precision: "highp", powerPreference: "high-performance" });
 } catch (e) { renderer = null; }
 
 if (renderer) init();
@@ -892,21 +1123,25 @@ function init() {
   const HOME = { az: 0.14, el: 0.21 };
 
   /* soft pastel lighting: hemisphere + warm key + cool fill */
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xeadcf7, 0.72));
-  const key = new THREE.DirectionalLight(0xfff0dc, 1.25); key.position.set(3.5, 5, 6); scene.add(key);
-  const fill = new THREE.DirectionalLight(0xdbe6ff, 0.45); fill.position.set(-6, 1.5, 3); scene.add(fill);
-  const rim = new THREE.DirectionalLight(0xffffff, 0.3); rim.position.set(0, 4, -6); scene.add(rim);
-  const front = new THREE.DirectionalLight(0xffffff, 0.36); front.position.set(0.5, 0.8, 8); scene.add(front);
+  /* Neutral white lights only: tinted lights turned Yellow olive on some phones. The lights ride with the
+     camera so every side of the collar is lit the same while it spins, and each material carries an
+     emissive "floor" (EMISSIVE_LIFT) so the stock colour still reads true if a phone drops the environment map. */
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xfffaf4, LIGHT.hemi));
+  scene.add(camera);
+  const key = new THREE.DirectionalLight(0xffffff, LIGHT.key); key.position.set(2.2, 3.2, 4); camera.add(key);
+  const fill = new THREE.DirectionalLight(0xffffff, LIGHT.fill); fill.position.set(-4, 0.5, 2); camera.add(fill);
+  const front = new THREE.DirectionalLight(0xffffff, LIGHT.front); front.position.set(0, 0, 5); camera.add(front);
+  [key, fill, front].forEach(l => { l.target.position.set(0, 0, -6); camera.add(l.target); });
 
   const collar = new THREE.Group(); scene.add(collar);
 
   /* ---------- materials ---------- */
-  const bandMat = new THREE.MeshPhysicalMaterial({ roughness: 0.42, metalness: 0, clearcoat: 0.55, clearcoatRoughness: 0.32, envMapIntensity: 0.55 });
-  const edgeMat = new THREE.MeshPhysicalMaterial({ roughness: 0.45, clearcoat: 0.4, clearcoatRoughness: 0.4, envMapIntensity: 0.5 });
-  const buckleMat = new THREE.MeshPhysicalMaterial({ roughness: 0.26, clearcoat: 0.9, clearcoatRoughness: 0.16, envMapIntensity: 0.7 });
-  const buckleHiMat = new THREE.MeshPhysicalMaterial({ roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.2, envMapIntensity: 0.7 });
+  const bandMat = new THREE.MeshPhysicalMaterial({ roughness: 0.5, metalness: 0, clearcoat: 0.3, clearcoatRoughness: 0.35, envMapIntensity: ENV_I });
+  const edgeMat = new THREE.MeshPhysicalMaterial({ roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.4, envMapIntensity: ENV_I });
+  const buckleMat = new THREE.MeshPhysicalMaterial({ roughness: 0.35, clearcoat: 0.5, clearcoatRoughness: 0.2, envMapIntensity: ENV_I });
+  const buckleHiMat = new THREE.MeshPhysicalMaterial({ roughness: 0.38, clearcoat: 0.45, clearcoatRoughness: 0.25, envMapIntensity: ENV_I });
   const metalMat = new THREE.MeshStandardMaterial({ color: 0xe9ecf2, metalness: 1, roughness: 0.2, envMapIntensity: 1.25 });
-  const linerMat = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, envMapIntensity: 0.3, map: weaveTexture() });
+  const linerMat = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, envMapIntensity: ENV_I, map: weaveTexture() });
 
   const tweens = [];                               // smooth recolouring
   const tint = (mat, col) => {
@@ -1025,7 +1260,7 @@ function init() {
   const glyphs = {};
   const letters = [];
   for (let i = 0; i < 10; i++) {
-    const mat = new THREE.MeshPhysicalMaterial({ roughness: 0.48, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.45, envMapIntensity: 0.7 });
+    const mat = new THREE.MeshPhysicalMaterial({ roughness: 0.5, metalness: 0, clearcoat: 0.25, clearcoatRoughness: 0.45, envMapIntensity: ENV_I });
     const m = new THREE.Mesh(new THREE.BufferGeometry(), mat);
     m.visible = false; m.userData = { ch: "", born: -1e9, s: 1 };
     collar.add(m); letters.push(m);
@@ -1166,10 +1401,10 @@ function init() {
     controls.autoRotate = !still && !dragging && !returning && now > holdUntil;
     controls.update();
     const kk = still ? 1 : Math.min(1, dt * 12);
-    tweens.forEach(t => t.mat.color.lerp(t.target, kk));
+    tweens.forEach(t => { t.mat.color.lerp(t.target, kk); if (t.mat !== linerMat) t.mat.emissive.copy(t.mat.color).multiplyScalar(EMISSIVE_LIFT); });
     for (let i = 0; i < 10; i++) {
       const m = letters[i]; if (!m.visible) continue;
-      if (m.userData.t) m.material.color.lerp(m.userData.t, kk);
+      if (m.userData.t) { m.material.color.lerp(m.userData.t, kk); m.material.emissive.copy(m.material.color).multiplyScalar(EMISSIVE_LIFT); }
       const k = still ? 1 : Math.min(1, (now - m.userData.born) / 420);
       m.scale.setScalar(m.userData.s * (k >= 1 ? 1 : 0.55 + 0.45 * easeOutBack(k)));
     }
@@ -1180,8 +1415,8 @@ function init() {
   function snapshot(w, h) {
     const keep = { pos: camera.position.clone(), quat: camera.quaternion.clone(), aspect: camera.aspect, rot: collar.rotation.y, y: collar.position.y, pr: renderer.getPixelRatio() };
     const size = renderer.getSize(new THREE.Vector2());
-    tweens.forEach(t => t.mat.color.copy(t.target));
-    letters.forEach(m => { if (m.visible) { if (m.userData.t) m.material.color.copy(m.userData.t); m.scale.setScalar(m.userData.s); } });
+    tweens.forEach(t => { t.mat.color.copy(t.target); if (t.mat !== linerMat) t.mat.emissive.copy(t.target).multiplyScalar(EMISSIVE_LIFT); });
+    letters.forEach(m => { if (m.visible) { if (m.userData.t) { m.material.color.copy(m.userData.t); m.material.emissive.copy(m.userData.t).multiplyScalar(EMISSIVE_LIFT); } m.scale.setScalar(m.userData.s); } });
     collar.rotation.y = 0; collar.position.y = 0;
     renderer.setPixelRatio(1); renderer.setSize(w, h, false);
     camera.aspect = w / h; camera.updateProjectionMatrix();
@@ -1201,7 +1436,7 @@ function init() {
   canvas.addEventListener("webglcontextrestored", () => { stage.classList.add("is3d"); P.scene = api; });
 
   /* ---------- boot: build the collar, then load the letter font ---------- */
-  const api = { snapshot, camera, collar, letters, renderer };
+  const api = { snapshot, camera, collar, letters, renderer, scene };
   P.subscribe(sync);
   const loader = new FontLoader();
   (function loadFont(i) {
