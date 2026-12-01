@@ -249,6 +249,9 @@ footer p{font-size:12.5px;color:var(--ink-soft);font-weight:700;margin:14px 0 0}
 .sheet details{margin-top:10px}
 .sheet summary{font-size:13px;font-weight:800;color:var(--ink-soft);cursor:pointer}
 .sheet details textarea{margin-top:8px;height:180px}
+.sheet.view .steps,.sheet.view #sheetWa{display:none}
+body.order-view #orderBtn,body.order-view #orderPicBtn{display:none !important}
+.linkbtn{display:block;margin:10px auto 0;background:none;border:0;font:800 13.5px var(--body);color:var(--ink2);text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:6px}
 
 @media (max-height:640px){.stage-card{position:relative;top:0}}
 @media (min-width:700px){
@@ -388,6 +391,7 @@ footer p{font-size:12.5px;color:var(--ink-soft);font-weight:700;margin:14px 0 0}
       <span class="design-line" id="designLine"></span>
     </div>
     <button type="button" class="btn btn-share" id="shareBtn"><svg class="i"><use href="#i-share"/></svg>Share my design</button>
+    <button type="button" class="linkbtn" id="orderPicBtn">Save my order picture</button>
   </section>
 
   <div class="trust" aria-label="Why Pawstel">
@@ -423,10 +427,10 @@ footer p{font-size:12.5px;color:var(--ink-soft);font-weight:700;margin:14px 0 0}
   <div class="sheet order" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
     <button type="button" class="sheet-x" id="sheetClose" aria-label="Close">&times;</button>
     <h3 id="sheetTitle">Your order picture 🐾</h3>
-    <p id="sheetMsg">Send this picture with your order text on WhatsApp, so we see your exact design.</p>
+    <p id="sheetMsg">Optional: save this picture and attach it in the same WhatsApp chat.</p>
     <img class="order-img" id="orderImg" alt="Picture of your Pawstel order with the collar, letters, size and total">
     <ol class="steps">
-      <li id="stepCopy">Your order text is copied. Tap <b>Open WhatsApp</b> and paste it.</li>
+      <li id="stepCopy">Tap <b>Open WhatsApp</b>: your order message is already typed, just tap <b>Send</b>.</li>
       <li id="stepPic">Attach this picture in the same chat (tap <b>Save image</b> first, or long-press the picture).</li>
     </ol>
     <div class="grid2">
@@ -446,7 +450,13 @@ footer p{font-size:12.5px;color:var(--ink-soft);font-weight:700;margin:14px 0 0}
      1) APP LOGIC (works without WebGL)
      ===================================================================== -->
 <script>
+/* WhatsApp: the Order button opens Yasmina's chat (+971 54 344 4881) with the full order already typed.
+   The customer still taps Send; a web page cannot send for them or attach a picture to the link.
+   WHATSAPP_URL (the wa.me/message QR link) is kept only as a fallback: it cannot take ?text=, so it opens an empty chat. */
+const WHATSAPP_PHONE = "971543444881";
 const WHATSAPP_URL = "https://wa.me/message/GEXG6PBFNRE2K1";
+const waOrderUrl = text => "https://wa.me/" + WHATSAPP_PHONE + "?text=" + encodeURIComponent(text);
+const LIVE_PAGE_URL = "https://rayankabbani93.github.io/pawstel-design/";
 const WEBSITE_URL  = "https://pawstel.sitesplaced.site/";
 /* Ziina: INACTIVE until Yasmina sends her real link (e.g. her own pay.ziina.com/... link from the Ziina app).
    Leave empty = no Pay button. Never put a guessed or placeholder link here. */
@@ -537,27 +547,63 @@ function buildSummary(s, meta) {
   s = s || state;
   const p = calcPrice(s.name, s.leash, s.harness);
   const L = [];
-  L.push("🐾 Pawstel order" + (meta ? " " + meta.id : ""));
-  if (meta) L.push(meta.when + " (Dubai)");
+  L.push("Hi Pawstel, I'm interested in ordering this! 🐾");
   L.push("");
+  if (meta) L.push("Order " + meta.id + " · " + meta.when + " (Dubai)");
   L.push("Dog's name: " + (s.name || "(no name, plain collar)"));
-  if (s.name) L.push("Letters: " + s.name.split("").map((ch, i) => ch + " (" + s.letters[i] + ")").join(", "));
+  if (s.name) L.push("Letters: " + s.name.split("").map((ch, i) => ch + " " + s.letters[i]).join(", "));
   L.push("Collar colour: " + s.collar);
   L.push("Size: " + sizeLabel(s.size));
-  L.push("Add-ons: " + (p.trio ? "Trio set (collar + leash + harness)" : s.leash ? "Leash" : s.harness ? "Harness" : "None"));
-  if (s.leash || s.harness) L.push((s.leash && s.harness ? "Leash & harness" : s.leash ? "Leash" : "Harness") + " colour: " + s.collar + " (matches the collar)");
+  L.push("Add-ons: " + (p.trio ? "Trio set (collar + leash + harness)" : s.leash ? "Matching leash" : s.harness ? "Matching harness" : "None"));
+  if (s.leash || s.harness) L.push((s.leash && s.harness ? "Leash & harness" : s.leash ? "Leash" : "Harness") + " colour: " + s.collar + ", matching the collar");
   L.push("");
-  p.items.forEach(it => L.push(it.label + ": " + aed(it.amount)));
+  p.items.forEach(it => L.push(it.label + (it.sub ? " (" + it.sub + ")" : "") + ": " + aed(it.amount)));
   L.push("Total: " + aed(p.total));
   L.push("Free UAE delivery");
-  if (meta) { L.push(""); L.push("📸 My order picture " + meta.id + " is attached."); }
+  if (meta && meta.link) { L.push(""); L.push("See my design & order picture:"); L.push(meta.link); }
   return L.join("\n");
 }
+
+/* ---------- order permalink: ?o=1.NAME.C.letters.size.flags.ID.time ----------
+   Compact, human-safe code that rebuilds this exact design (and its order picture) on this page.
+   Every field is validated on load; anything off-stock or malformed is ignored. */
+const COLLAR_CODE = { "Lilac Dream": "L", "Yellow": "Y", "Blue": "B" };
+const LETTER_CODE = { "Lilac": "l", "Baby blue": "b", "Butter": "y", "Blush": "p" };
+const fromCode = (map, c) => Object.keys(map).find(k => map[k] === c);
+const MIN_T = 29440800, MAX_T = 68000000;        // minutes since 1970: 1 Jan 2026 .. ~2099
+function encodeOrder(s, meta) {
+  const name = s.name || "-";
+  const lets = s.name ? s.letters.map(c => LETTER_CODE[c]).join("") : "-";
+  const flags = (s.leash ? 1 : 0) + (s.harness ? 2 : 0);
+  return ["1", name, COLLAR_CODE[s.collar], lets, SIZES.indexOf(s.size), flags, meta.id.replace("PW-", ""), meta.t.toString(36)].join(".");
+}
+function decodeOrder(str) {
+  const f = String(str || "").split(".");
+  if (f.length !== 8 || f[0] !== "1") return null;
+  const [, nm, cc, lc, si, fl, id, tm] = f;
+  const name = nm === "-" ? "" : nm;
+  if (!/^[A-Z]{0,10}$/.test(name) || (nm !== "-" && !name)) return null;
+  const collar = fromCode(COLLAR_CODE, cc); if (!collar) return null;
+  const lets = lc === "-" ? "" : lc;
+  if (!/^[lbyp]*$/.test(lets) || lets.length !== name.length || (lc === "-") !== !name) return null;
+  if (!/^[0-4]$/.test(si) || !/^[0-3]$/.test(fl)) return null;
+  if (!/^[2-9A-HJ-NP-Z]{5}$/.test(id)) return null;
+  if (!/^[0-9a-z]{1,8}$/.test(tm)) return null;
+  const t = parseInt(tm, 36); if (!(t >= MIN_T && t <= MAX_T)) return null;
+  return {
+    s: { name, collar, letters: lets.split("").map(c => fromCode(LETTER_CODE, c)), size: SIZES[+si], leash: !!(+fl & 1), harness: !!(+fl & 2) },
+    meta: { id: "PW-" + id, t, when: dubaiTime(new Date(t * 60000)) }
+  };
+}
+function pageBase() {
+  return /^https?:$/.test(location.protocol) ? location.origin + location.pathname : LIVE_PAGE_URL;
+}
+function orderLink(s, meta) { return pageBase() + "?o=" + encodeOrder(s, meta); }
 
 /* expose for the 3D module and for quick self-checks in the console */
 window.Pawstel = {
   state, PRICES, COLLAR_COLOURS, LETTER_COLOURS, RAINBOW, HEX, SIZES,
-  sanitizeName, calcPrice, buildSummary, setName, setCollar, setMode, setSingle, cycleLetter, setSize, toggle,
+  sanitizeName, calcPrice, buildSummary, encodeOrder, decodeOrder, setName, setCollar, setMode, setSingle, cycleLetter, setSize, toggle,
   subscribe(fn) { listeners.push(fn); fn(state); },
   scene: null
 };
@@ -730,24 +776,44 @@ function copyText(text, onFail) {
   return ok || !!pending;
 }
 let lastOrder = null;
-function prepareOrder() {
-  const meta = { id: newOrderId(), when: dubaiTime(new Date()) };
-  const o = { meta, text: buildSummary(state, meta), total: calcPrice(state.name, state.leash, state.harness).total, file: null, url: "" };
-  try {
-    const c = buildOrderCard(meta);
-    o.url = c.toDataURL("image/png");
-    o.file = dataUrlToFile(o.url, "pawstel-order-" + meta.id + ".png");
-  } catch (e) { console.error(e); }
+const designKey = s => [s.name, s.collar, s.letters.join(","), s.size, s.leash, s.harness].join("|");
+function prepareOrder(reuse) {
+  // the same design keeps the same order id, so the text, the link and the picture always match
+  if (reuse && lastOrder && lastOrder.key === designKey(state)) return lastOrder;
+  const now = new Date(), t = Math.floor(now.getTime() / 60000);
+  const meta = { id: newOrderId(), t, when: dubaiTime(new Date(t * 60000)) };
+  meta.link = orderLink(state, meta);
+  const o = { meta, key: designKey(state), text: buildSummary(state, meta), total: calcPrice(state.name, state.leash, state.harness).total, file: null, url: "" };
+  o.wa = waOrderUrl(o.text);
   return (lastOrder = o);
 }
-function openOrderSheet(o, copied) {
+function ensurePicture(o) {
+  if (o.url) return o;
+  try {
+    const c = buildOrderCard(o.meta);
+    o.url = c.toDataURL("image/png");
+    o.file = dataUrlToFile(o.url, "pawstel-order-" + o.meta.id + ".png");
+  } catch (e) { console.error(e); }
+  return o;
+}
+function openWhatsApp(url) {
+  let w = null;
+  try { w = window.open(url, "_blank"); } catch (e) { w = null; }
+  if (w) { try { w.opener = null; } catch (e) {} } else location.href = url;   // popup blocked: same tab
+}
+function openOrderSheet(o, copied, viewOnly) {
+  ensurePicture(o);
+  const sh = $("sheet").querySelector(".sheet");
+  sh.classList.toggle("view", !!viewOnly);
+  $("sheetTitle").textContent = viewOnly ? "Order " + o.meta.id + " 🐾" : "Your order picture 🐾";
+  $("sheetMsg").textContent = viewOnly
+    ? "Ordered " + o.meta.when + " (Dubai). Close this to spin the 3D collar."
+    : "Optional: save this picture and attach it in the same WhatsApp chat.";
   $("sheetText").value = o.text;
-  $("sheetWa").href = WHATSAPP_URL;
+  $("sheetWa").href = o.wa || waOrderUrl(o.text);
   const img = $("orderImg");
   if (o.url) { img.src = o.url; img.hidden = false; } else img.hidden = true;
-  $("stepCopy").innerHTML = copied
-    ? "Your order text is copied. Tap <b>Open WhatsApp</b> and paste it."
-    : "Tap <b>Copy order text</b>, then <b>Open WhatsApp</b> and paste it.";
+  $("stepCopy").innerHTML = "Tap <b>Open WhatsApp</b>: your order message is already typed, just tap <b>Send</b>.";
   $("sheetShare").hidden = !(isTouch() && canShareFile(o.file));
   $("sheetCopyImg").hidden = isTouch() || !(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) || !o.file;
   $("stepPic").innerHTML = !$("sheetShare").hidden
@@ -755,7 +821,8 @@ function openOrderSheet(o, copied) {
     : !$("sheetCopyImg").hidden
       ? "Attach this picture in the same chat: <b>Copy picture</b> and paste it, or <b>Save image</b> and attach it."
       : "Attach this picture in the same chat (tap <b>Save image</b> first, or long-press the picture).";
-  const zOk = /^https:\/\/[^\s"'<>]+$/.test(ZIINA_URL);
+  if (viewOnly) { $("sheetShare").hidden = true; }
+  const zOk = !viewOnly && /^https:\/\/[^\s"'<>]+$/.test(ZIINA_URL);
   $("sheetZiina").hidden = $("ziinaNote").hidden = !zOk;
   if (zOk) { $("sheetZiina").href = ZIINA_URL; $("sheetZiina").textContent = "Pay " + aed(o.total) + " with Ziina"; }
   $("sheet").hidden = false;
@@ -788,13 +855,38 @@ $("sheetCopyImg").addEventListener("click", () => {
 });
 
 $("orderBtn").addEventListener("click", () => {
-  // Runs synchronously inside the tap so copying and the share sheet are allowed.
-  const o = prepareOrder();
-  const copied = copyText(o.text);
-  openOrderSheet(o, copied);
-  if (isTouch() && canShareFile(o.file)) shareOrderPicture(o);
-  else toast(copied ? "Order text copied. Open WhatsApp, paste it and attach your order picture" : "Save your order picture and send it with the order text on WhatsApp", 4600);
+  // One tap, all inside the gesture: copy the order (backup) and open Yasmina's chat with the message typed.
+  const o = prepareOrder(true);
+  copyText(o.text);
+  openWhatsApp(o.wa);
+  toast("Your order is ready in WhatsApp, just tap Send 💬", 4600);
 });
+$("orderPicBtn").addEventListener("click", () => { openOrderSheet(prepareOrder(true), true, false); });
+
+/* ---------- opened from an order link (?o=...): rebuild the design + show its order picture. Never opens WhatsApp. ---------- */
+(function restoreFromLink() {
+  let raw = null;
+  try { raw = new URLSearchParams(location.search).get("o"); } catch (e) { raw = null; }
+  if (!raw) return;
+  const d = decodeOrder(raw);
+  if (!d) { setTimeout(() => toast("This order link is not valid", 3600), 600); return; }
+  document.body.classList.add("order-view");
+  Object.assign(state, d.s, { mode: d.s.name ? "custom" : "rainbow", single: state.single });
+  input.value = state.name;
+  applyMode(); emit();
+  const meta = Object.assign({}, d.meta); meta.link = orderLink(state, meta);
+  const o = { meta, key: designKey(state), text: buildSummary(state, meta), total: calcPrice(state.name, state.leash, state.harness).total, file: null, url: "" };
+  o.wa = waOrderUrl(o.text);
+  lastOrder = o;
+  window.__restoredOrder = o;
+  const t0 = performance.now();
+  (function waitFor3D() {
+    const sc = Pawstel.scene;
+    const ready = sc && (!state.name || (sc.letters && sc.letters[0] && sc.letters[0].visible));
+    if (!ready && performance.now() - t0 < 6000) { setTimeout(waitFor3D, 150); return; }
+    setTimeout(() => { openOrderSheet(o, false, true); window.__orderViewReady = true; }, ready ? 500 : 0);
+  })();
+})();
 
 /* ---------- share card (1080 x 1350 PNG) ---------- */
 function rr(ctx, x, y, w, h, r) {
@@ -943,7 +1035,13 @@ function inkOn(hex) {                            // dark ink on pastels, white o
 function buildOrderCard(meta) {
   const s = state, p = calcPrice(s.name, s.leash, s.harness);
   const W = 1080, n = s.name.length, items = p.items.length;
-  const H = 1550 + items * 64 + (s.leash || s.harness ? 44 : 0);
+  /* layout (offsets inside the details card); letter tiles get their own full-width row so every colour name has room */
+  const TG = 14, TW = 960 - 88, sz = n ? Math.min(108, Math.floor((TW - TG * (n - 1)) / n)) : 0;
+  const oName = 58, oLet = oName + 70, oTiles = oLet + 34, oCol = n ? oTiles + sz + 92 : oLet + 66;
+  const oSize = oCol + 66, oAdd = oSize + 66, oAddNote = oAdd + 44;
+  const detailH = (s.leash || s.harness ? oAddNote : oAdd) + 52;
+  const priceH = 70 + items * 64 + 150;
+  const H = 706 + 34 + detailH + 26 + priceH + 92;
   const c = document.createElement("canvas"); c.width = W; c.height = H;
   const ctx = c.getContext("2d"), INK = "#2C1B4A", SOFT = "#6A5A8C";
   ctx.fillStyle = "#FFF8F0"; ctx.fillRect(0, 0, W, H);
@@ -976,56 +1074,53 @@ function buildOrderCard(meta) {
   else drawCollar2D(ctx, W / 2, py + ph / 2, 760, s);
 
   // details card
-  let y = py + ph + 34;
-  const cx0 = 60, cw = 960;
-  const detailH = 470 + (s.leash || s.harness ? 44 : 0);
+  const top = py + ph + 34, cx0 = 60, cw = 960;
   ctx.save(); ctx.shadowColor = "rgba(56,40,88,.12)"; ctx.shadowBlur = 30; ctx.shadowOffsetY = 10;
-  ctx.fillStyle = "#fff"; rr(ctx, cx0, y, cw, detailH, 40); ctx.fill(); ctx.restore();
+  ctx.fillStyle = "#fff"; rr(ctx, cx0, top, cw, detailH, 40); ctx.fill(); ctx.restore();
   const LX = cx0 + 44, VX = cx0 + 300, VW = cw - 300 - 44;
   const label = (txt, yy) => { ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.font = "800 28px Nunito, sans-serif"; ctx.fillStyle = SOFT; ctx.fillText(txt, LX, yy); };
+  const value = (txt, x, yy, size) => { ctx.textAlign = "left"; ctx.fillStyle = INK; fitText(ctx, txt, cx0 + cw - 44 - x, "800 {s}px Nunito, sans-serif", size || 34); ctx.fillText(txt, x, yy + 1); };
   // dog name
-  y += 58; label("Dog's name", y);
+  label("Dog's name", top + oName);
   ctx.fillStyle = INK; ctx.textAlign = "left";
   fitText(ctx, s.name || "No name (plain collar)", VW, "700 {s}px Fredoka, sans-serif", s.name ? 54 : 36);
-  ctx.fillText(s.name || "No name (plain collar)", VX, y + 2);
-  // letters with colours
-  y += 50; label("Letters", y + 54);
-  if (n) {
-    const gap = 10, sz = Math.min(92, Math.floor((VW - gap * (n - 1)) / n));
+  ctx.fillText(s.name || "No name (plain collar)", VX, top + oName + 2);
+  // letters: one tile per letter, colour name underneath (two lines when it has a space, e.g. Baby / blue)
+  label(n ? "Letters (" + n + ")" : "Letters", top + oLet);
+  if (!n) value("None", VX, top + oLet);
+  else {
+    const rowW = n * sz + (n - 1) * TG, x0 = cx0 + (cw - rowW) / 2, ty = top + oTiles;
     s.name.split("").forEach((ch, i) => {
-      const x = VX + i * (sz + gap), col = HEX[s.letters[i]];
-      ctx.fillStyle = "rgba(44,27,74,.12)"; rr(ctx, x, y + 6, sz, sz, sz * .26); ctx.fill();
-      ctx.fillStyle = col; rr(ctx, x, y, sz, sz, sz * .26); ctx.fill();
-      ctx.fillStyle = inkOn(col); ctx.textAlign = "center"; ctx.font = "700 " + Math.round(sz * .58) + "px Fredoka, sans-serif";
-      ctx.fillText(ch, x + sz / 2, y + sz / 2 + 2);
-      ctx.fillStyle = INK; ctx.font = "800 20px Nunito, sans-serif";
-      const nm = s.letters[i], room = sz + gap - 2;
-      if (ctx.measureText(nm).width <= room || nm.indexOf(" ") < 0) { fitText(ctx, nm, room, "800 {s}px Nunito, sans-serif", 20); ctx.fillText(nm, x + sz / 2, y + sz + 22); }
-      else { const parts = nm.split(" "); ctx.font = "800 18px Nunito, sans-serif"; ctx.fillText(parts[0], x + sz / 2, y + sz + 18); ctx.fillText(parts.slice(1).join(" "), x + sz / 2, y + sz + 38); }
+      const x = x0 + i * (sz + TG), col = HEX[s.letters[i]];
+      ctx.fillStyle = "rgba(44,27,74,.12)"; rr(ctx, x, ty + 6, sz, sz, sz * .26); ctx.fill();
+      ctx.fillStyle = col; rr(ctx, x, ty, sz, sz, sz * .26); ctx.fill();
+      ctx.fillStyle = inkOn(col); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "700 " + Math.round(sz * .58) + "px Fredoka, sans-serif"; ctx.fillText(ch, x + sz / 2, ty + sz / 2 + 2);
+      const lines = s.letters[i].split(" "), maxW = sz + TG - 6;
+      ctx.fillStyle = INK;
+      lines.forEach((ln, k) => {
+        fitText(ctx, ln, maxW, "800 {s}px Nunito, sans-serif", 23);
+        ctx.fillText(ln, x + sz / 2, ty + sz + 26 + k * 28);
+      });
     });
-  } else { ctx.fillStyle = INK; ctx.font = "800 30px Nunito, sans-serif"; ctx.textAlign = "left"; ctx.fillText("None", VX, y + 54); }
-  y += 150;
+  }
   // collar colour
-  label("Collar colour", y);
-  ctx.fillStyle = HEX[s.collar]; ctx.beginPath(); ctx.arc(VX + 22, y, 22, 0, Math.PI * 2); ctx.fill();
+  const yc = top + oCol; label("Collar colour", yc);
+  ctx.fillStyle = HEX[s.collar]; ctx.beginPath(); ctx.arc(VX + 22, yc, 22, 0, Math.PI * 2); ctx.fill();
   ctx.lineWidth = 3; ctx.strokeStyle = "rgba(44,27,74,.15)"; ctx.stroke();
-  ctx.fillStyle = INK; ctx.textAlign = "left"; ctx.font = "800 34px Nunito, sans-serif"; ctx.fillText(s.collar, VX + 60, y + 1);
+  value(s.collar, VX + 60, yc);
   // size
-  y += 66; label("Size", y);
-  ctx.fillStyle = INK; ctx.font = "800 34px Nunito, sans-serif"; ctx.fillText(sizeLabel(s.size), VX, y + 1);
+  label("Size", top + oSize); value(sizeLabel(s.size), VX, top + oSize);
   // add-ons
-  y += 66; label("Add-ons", y);
-  ctx.fillStyle = INK; ctx.font = "800 34px Nunito, sans-serif";
-  const addon = p.trio ? "Trio set: collar + leash + harness" : s.leash ? "Matching leash" : s.harness ? "Matching harness" : "None";
-  fitText(ctx, addon, VW, "800 {s}px Nunito, sans-serif", 34); ctx.fillText(addon, VX, y + 1);
+  label("Add-ons", top + oAdd);
+  value(p.trio ? "Trio set: collar + leash + harness" : s.leash ? "Matching leash" : s.harness ? "Matching harness" : "None", VX, top + oAdd);
   if (s.leash || s.harness) {
-    y += 44; ctx.font = "700 26px Nunito, sans-serif"; ctx.fillStyle = SOFT;
-    ctx.fillText((s.leash && s.harness ? "Leash & harness" : s.leash ? "Leash" : "Harness") + " in " + s.collar + ", matching the collar", VX, y);
+    ctx.font = "700 26px Nunito, sans-serif"; ctx.fillStyle = SOFT; ctx.textAlign = "left";
+    ctx.fillText((s.leash && s.harness ? "Leash & harness" : s.leash ? "Leash" : "Harness") + " in " + s.collar + ", matching the collar", VX, top + oAddNote);
   }
 
   // price card
-  y = py + ph + 34 + detailH + 26;
-  const priceH = 70 + items * 64 + 150;
+  let y = top + detailH + 26;
   ctx.fillStyle = "#F4EEFB"; rr(ctx, cx0, y, cw, priceH, 40); ctx.fill();
   y += 60;
   p.items.forEach(it => {
