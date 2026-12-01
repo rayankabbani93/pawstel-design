@@ -1,0 +1,1224 @@
+<!DOCTYPE html>
+<!--
+  Pawstel · Collar Designer
+  Single self-contained page. No backend, no build step.
+  CDN: Three.js r160 (jsDelivr), Fredoka One typeface JSON for 3D letters, Google Fonts (Fredoka + Nunito).
+  Structure:
+    1) Classic <script>  : constants, state, name filter, pricing, UI, WhatsApp order, share card, 2D fallback.
+    2) Module <script>   : the live 3D preview. It only subscribes to state, so if WebGL or the CDN
+                           is unavailable the page still designs, prices and orders with the 2D preview.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pawstel · Design your dog's collar</title>
+<meta name="description" content="Design your dog's Pawstel collar in 3D. Pastel, waterproof, personalised dog gear. UAE.">
+<meta name="theme-color" content="#FFF8F0">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23C9A0D8' d='M12 21s-7.5-4.6-9.6-9.3C.9 8.3 2.6 4.5 6.3 4.5c2.2 0 3.9 1.2 5.7 3.3 1.8-2.1 3.5-3.3 5.7-3.3 3.7 0 5.4 3.8 3.9 7.2C19.5 16.4 12 21 12 21z'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+
+<style>
+:root{
+  --cream:#FFF8F0; --cream2:#FBF8F1; --paper:#FFFFFF;
+  --ink:#2C1B4A; --ink2:#382858; --ink-soft:#6A5A8C;
+  --lav:#C9B6E0; --lav-soft:#EFE7F8; --line:#EADFF3;
+  --lilac:#C9A0D8; --cornflower:#8EA7F0; --blush:#F5A8C0; --butter:#F6D56B; --mint:#A8E0C8; --sky:#A8D4F0;
+  --logo:#2A3BA0;
+  --wa:#25D366; --wa-ink:#08361C;
+  --collar:#B9A3DA;
+  --r-xl:28px; --r-lg:22px; --r-md:16px;
+  --shadow:0 10px 30px -12px rgba(56,40,88,.22), 0 2px 6px rgba(56,40,88,.05);
+  --bar-h:84px;
+  --head:'Fredoka','Baloo 2',ui-rounded,'Arial Rounded MT Bold',system-ui,sans-serif;
+  --body:'Nunito','Fredoka',ui-rounded,system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;background:var(--cream);color:var(--ink);font-family:var(--body);font-weight:600;
+  line-height:1.4;min-height:100vh;min-height:100dvh;overflow-x:hidden;
+}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--cornflower);outline-offset:3px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+svg.i{width:1em;height:1em;display:inline-block;vertical-align:-.12em;fill:currentColor;flex:none}
+
+/* ---------- pastel desk background ---------- */
+.desk{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.blob{position:absolute;border-radius:50%;opacity:.34}
+.blob.b1{width:340px;height:340px;left:-150px;top:-90px;background:#E3D5F2}
+.blob.b2{width:300px;height:300px;right:-150px;top:-110px;background:#CFE7F1}
+.blob.b3{width:260px;height:260px;left:-150px;top:46%;background:#FBD9E3}
+.blob.b4{width:300px;height:300px;right:-170px;top:58%;background:#FBEDB8}
+.blob.b5{width:260px;height:260px;left:-120px;bottom:-120px;background:#D5F0E3}
+.deco{position:absolute;opacity:.75;animation:floaty 7s ease-in-out infinite}
+.deco svg{display:block;width:100%;height:100%}
+@keyframes floaty{0%,100%{transform:translateY(0) rotate(var(--rot,0deg))}50%{transform:translateY(-9px) rotate(calc(var(--rot,0deg) + 6deg))}}
+@keyframes twinkle{0%,100%{transform:scale(1);opacity:.85}50%{transform:scale(.72);opacity:.45}}
+
+/* ---------- app column ---------- */
+.app{position:relative;z-index:1;max-width:460px;margin:0 auto;padding:14px 14px calc(var(--bar-h) + 34px + env(safe-area-inset-bottom))}
+header.hero{text-align:center;padding:10px 6px 12px;position:relative}
+.wordmark{display:inline-flex;align-items:center;font-family:var(--head);font-weight:700;font-size:46px;line-height:1;color:var(--logo);letter-spacing:-.5px;text-decoration:none}
+.wordmark svg{width:.86em;height:.86em;margin:0 -.01em 0 .01em;transform:translateY(.07em) rotate(-4deg)}
+.tagline{display:inline-block;margin:8px auto 0;padding:5px 14px;border-radius:999px;background:var(--paper);border:2px solid var(--lav);font-size:12.5px;font-weight:800;color:var(--ink2)}
+h1{font-family:var(--head);font-weight:600;font-size:clamp(22px,6.7vw,30px);line-height:1.12;margin:14px 0 0;color:var(--ink);letter-spacing:-.2px}
+h1 .u{background:linear-gradient(transparent 68%,rgba(201,160,216,.55) 68%,rgba(201,160,216,.55) 92%,transparent 92%);border-radius:4px;padding:0 2px}
+
+/* ---------- 3D stage ---------- */
+.stage-card{
+  position:sticky;top:8px;z-index:6;margin-top:6px;
+  background:
+    radial-gradient(120% 90% at 50% 0%,#FFFFFF 0%,#FDF6FB 45%,#F3EAFA 100%);
+  border:2px solid #fff;border-radius:var(--r-xl);
+  box-shadow:0 16px 36px -16px rgba(56,40,88,.32),0 0 0 1.5px var(--line);
+  overflow:hidden;
+}
+.stage{position:relative;height:clamp(220px,34vh,300px);touch-action:pan-y}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .5s ease;cursor:grab;outline:none}
+.stage canvas:active{cursor:grabbing}
+.stage.is3d canvas{opacity:1}
+.stage.is3d .c2d{opacity:0;visibility:hidden}
+.stage .sp{position:absolute;color:var(--butter);width:18px;height:18px;animation:twinkle 3.2s ease-in-out infinite;pointer-events:none}
+.stage .sp svg{width:100%;height:100%;display:block;fill:currentColor}
+.hint{position:absolute;left:12px;bottom:8px;font-size:11.5px;font-weight:800;color:var(--ink-soft);background:rgba(255,255,255,.78);padding:4px 10px;border-radius:999px;display:none;align-items:center;gap:5px;pointer-events:none;transition:opacity .5s}
+.stage.is3d .hint{display:inline-flex}
+.hint.gone{opacity:0}
+.size-tag{position:absolute;right:12px;bottom:8px;font-size:11.5px;font-weight:800;color:var(--ink2);background:rgba(255,255,255,.78);padding:4px 10px;border-radius:999px;pointer-events:none}
+
+/* 2D fallback collar (also the placeholder while 3D loads) */
+.c2d{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;transition:opacity .4s}
+.c2d-wrap{position:relative;width:86%;max-width:360px;height:74px;filter:drop-shadow(0 16px 12px rgba(56,40,88,.16))}
+.c2d-band{position:absolute;left:5%;right:15%;top:6px;bottom:6px;border-radius:14px;background-color:var(--collar);
+  background-image:linear-gradient(180deg,rgba(255,255,255,.38),rgba(255,255,255,0) 34%,rgba(44,27,74,0) 62%,rgba(44,27,74,.14));
+  box-shadow:inset 0 0 0 2px rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;gap:3px;padding:0 26px;
+  font-family:var(--head);font-weight:700;font-size:calc(min(46px, 250px / var(--n,4)));line-height:1}
+.c2d-band span{display:block;-webkit-text-stroke:1px rgba(44,27,74,.07);text-shadow:0 1px 0 rgba(255,255,255,.55),0 3px 0 rgba(44,27,74,.14),0 6px 8px rgba(44,27,74,.2)}
+.c2d-band::before,.c2d-band::after{content:"";position:absolute;top:50%;width:9px;height:9px;margin-top:-4.5px;border-radius:50%;background:rgba(44,27,74,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
+.c2d-band::before{left:10px}.c2d-band::after{right:10px}
+.c2d-ring{position:absolute;left:0;top:12px;width:36px;height:50px;border-radius:50% 12px 12px 50%;border:6px solid #D5DAE3;box-shadow:inset 0 0 0 1px #fff,0 0 0 1px #B9C0CC}
+.c2d-buckle{position:absolute;right:0;top:0;bottom:0;width:23%;border-radius:12px;background-color:var(--collar);
+  background-image:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,0) 40%,rgba(44,27,74,.22));box-shadow:inset 0 0 0 2px rgba(255,255,255,.3)}
+.c2d-buckle::before{content:"";position:absolute;left:-16px;top:9px;bottom:9px;width:24px;border-radius:8px;background-color:var(--collar);background-image:linear-gradient(180deg,rgba(255,255,255,.3),rgba(44,27,74,.2))}
+.c2d-buckle::after{content:"♥";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.6);font-size:20px}
+
+/* letter chips */
+.chips{display:flex;justify-content:center;align-items:center;gap:5px;padding:9px 10px 11px;min-height:60px;border-top:2px dashed var(--line);background:rgba(255,255,255,.6)}
+.chip{
+  flex:0 1 38px;min-width:0;height:40px;border-radius:13px;font-family:var(--head);font-weight:700;font-size:21px;line-height:1;color:var(--ink);
+  background:var(--c);box-shadow:inset 0 -4px 0 rgba(44,27,74,.13),inset 0 2px 0 rgba(255,255,255,.55),0 3px 8px -3px rgba(56,40,88,.35);
+  transition:transform .14s ease,background-color .2s;
+}
+.chip.white{box-shadow:inset 0 0 0 1.5px var(--lav),inset 0 -4px 0 rgba(44,27,74,.1),0 3px 8px -3px rgba(56,40,88,.3)}
+.chip:active{transform:scale(.9) translateY(2px)}
+.chip.pop{animation:pop .32s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{0%{transform:scale(.7)}100%{transform:scale(1)}}
+.chips-empty{font-size:13px;color:var(--ink-soft);font-weight:700}
+
+/* ---------- cards ---------- */
+.card{background:var(--paper);border-radius:var(--r-lg);padding:16px 16px 18px;margin-top:12px;box-shadow:var(--shadow);border:1.5px solid var(--line)}
+.card h2{font-family:var(--head);font-weight:600;font-size:18.5px;margin:0 0 12px;display:flex;align-items:center;gap:8px;color:var(--ink)}
+.card h2 .num{width:26px;height:26px;border-radius:50%;display:inline-grid;place-items:center;font-size:14px;font-weight:700;background:var(--lav-soft);color:var(--ink2);flex:none}
+.card h2 .sel{margin-left:auto;font-family:var(--body);font-size:13px;font-weight:800;color:var(--ink-soft)}
+.note{font-size:12.5px;color:var(--ink-soft);margin:10px 0 0;font-weight:700}
+
+.name-row{position:relative}
+#nameInput{
+  width:100%;height:60px;border-radius:20px;border:2.5px solid var(--lav);background:var(--cream2);
+  font-family:var(--head);font-weight:700;font-size:28px;letter-spacing:.14em;text-align:center;color:var(--ink);
+  text-transform:uppercase;padding:0 58px;outline:none;transition:border-color .2s,box-shadow .2s;
+}
+#nameInput::placeholder{color:#B9AACF;letter-spacing:.06em;font-weight:500;font-size:19px;text-transform:none}
+#nameInput:focus{border-color:var(--lilac);box-shadow:0 0 0 5px rgba(201,160,216,.28)}
+.counter{position:absolute;right:14px;top:50%;transform:translateY(-50%);font-size:12.5px;font-weight:800;color:var(--ink-soft);background:#fff;border-radius:999px;padding:3px 8px;border:1.5px solid var(--line)}
+.name-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;color:var(--ink-soft);font-weight:700}
+.pill-butter{background:var(--butter);color:var(--ink);font-weight:800;font-size:12px;padding:4px 11px;border-radius:999px;white-space:nowrap}
+
+.swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 4px}
+.swatch{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;font-weight:800;color:var(--ink2);padding:3px 0;border-radius:14px}
+.swatch .dot{
+  width:46px;height:46px;border-radius:50%;background:var(--c);position:relative;
+  box-shadow:inset 0 -5px 0 rgba(44,27,74,.1),inset 0 3px 0 rgba(255,255,255,.5),0 0 0 1.5px rgba(44,27,74,.1),0 5px 10px -5px rgba(56,40,88,.45);
+  transition:transform .16s cubic-bezier(.3,1.6,.5,1),box-shadow .16s;
+}
+.swatch:active .dot{transform:scale(.9)}
+.swatch[aria-pressed="true"] .dot{transform:scale(1.04);box-shadow:inset 0 -5px 0 rgba(44,27,74,.1),inset 0 3px 0 rgba(255,255,255,.5),0 0 0 3px #fff,0 0 0 6px var(--ink2),0 8px 14px -6px rgba(56,40,88,.5)}
+.swatch[aria-pressed="true"] .dot::after{content:"";position:absolute;left:50%;top:50%;width:16px;height:9px;border-left:3.5px solid var(--ink);border-bottom:3.5px solid var(--ink);border-radius:2px;transform:translate(-50%,-70%) rotate(-45deg)}
+.swatches.dim .swatch .dot{opacity:.8}
+
+.seg{display:flex;background:var(--lav-soft);border-radius:999px;padding:4px;gap:2px}
+.seg button{flex:1;height:42px;border-radius:999px;font-weight:800;font-size:14.5px;color:var(--ink2);transition:background .18s,box-shadow .18s,transform .12s;white-space:nowrap}
+.seg button:active{transform:scale(.95)}
+.seg button[data-s="XS"]{flex:1.9;line-height:1.05}.seg button .cats{font-size:10.5px;font-weight:800;color:var(--ink-soft)}
+.seg button[aria-pressed="true"]{background:#fff;color:var(--ink);box-shadow:0 3px 10px -3px rgba(56,40,88,.35),inset 0 0 0 2px var(--lilac)}
+.mode{margin-bottom:14px}
+.mix-tag{display:none;margin:-4px 0 12px;font-size:12.5px;font-weight:800;color:var(--ink2);background:#FFF3C9;border-radius:12px;padding:6px 11px}
+.mix-tag.on{display:block}
+
+.addons{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.addon{position:relative;text-align:left;border-radius:20px;padding:13px 12px 12px;background:var(--cream2);border:2.5px solid var(--line);transition:border-color .18s,background .18s,transform .12s;display:flex;flex-direction:column;gap:7px}
+.addon:active{transform:scale(.97)}
+.addon .ico{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-size:22px;color:var(--ink)}
+.addon.leash .ico,.addon.harness .ico{background:var(--collar)}
+.addon .t{font-family:var(--head);font-weight:600;font-size:17px;line-height:1.1}
+.addon .p{display:inline-block;align-self:flex-start;font-weight:800;font-size:13px;padding:3px 10px;border-radius:999px;background:#fff;border:1.5px solid var(--line)}
+.addon .p small{font-size:10px;font-weight:800;margin-right:2px}
+.addon .tick{position:absolute;right:11px;top:11px;width:26px;height:26px;border-radius:50%;border:2.5px solid var(--lav);background:#fff;display:grid;place-items:center;color:transparent;font-size:14px;transition:all .18s}
+.addon[aria-pressed="true"]{background:#fff;border-color:var(--ink2);box-shadow:0 8px 18px -10px rgba(56,40,88,.5)}
+.addon[aria-pressed="true"] .tick{background:var(--ink2);border-color:var(--ink2);color:#fff}
+.trio-note{margin-top:12px;border-radius:16px;padding:10px 12px;font-size:13px;font-weight:800;background:var(--lav-soft);color:var(--ink2);display:flex;gap:8px;align-items:center}
+.trio-note.on{background:linear-gradient(100deg,#FCE0E9,#FFF3C9 55%,#DDF3E8);color:var(--ink)}
+.trio-note svg{font-size:17px;color:var(--blush)}
+
+.summary .rows{margin:0;padding:0;list-style:none}
+.summary .rows li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;font-size:15px;font-weight:700;border-bottom:1.5px dashed var(--line)}
+.summary .rows li span:last-child{font-weight:800;white-space:nowrap}
+.summary .rows li small{display:block;font-size:12px;color:var(--ink-soft);font-weight:700}
+.total-row{display:flex;justify-content:space-between;align-items:baseline;padding-top:12px;font-family:var(--head)}
+.total-row .l{font-size:17px;font-weight:600}
+.total-row .v{font-size:30px;font-weight:700;letter-spacing:-.3px}
+.badge-delivery{display:inline-flex;align-items:center;gap:7px;background:#FBE9A6;color:var(--ink);font-weight:800;font-size:13px;padding:6px 13px;border-radius:999px}
+.badge-delivery svg{font-size:17px}
+.summary-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.design-line{font-size:12.5px;color:var(--ink-soft);font-weight:700}
+
+.btn{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;height:54px;border-radius:999px;font-family:var(--head);font-weight:600;font-size:17.5px;transition:transform .12s,box-shadow .18s;text-decoration:none}
+.btn:active{transform:scale(.97) translateY(1px)}
+.btn-wa{background:linear-gradient(180deg,#4FE38C,var(--wa));color:var(--wa-ink);box-shadow:inset 0 2px 0 rgba(255,255,255,.5),inset 0 -4px 0 rgba(8,54,28,.16),0 0 0 4px rgba(168,224,200,.55),0 12px 22px -10px rgba(37,211,102,.75)}
+.btn-wa svg{font-size:23px}
+.btn-share{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 2.5px var(--lav),0 8px 16px -10px rgba(56,40,88,.4);margin-top:14px}
+.btn-share svg{font-size:19px;color:var(--ink2)}
+.btn[disabled]{opacity:.6;pointer-events:none}
+
+/* ---------- trust + footer ---------- */
+.trust{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:22px;text-align:center}
+.trust div{font-size:11.5px;font-weight:800;line-height:1.2;color:var(--ink2)}
+.trust .tc{width:54px;height:54px;border-radius:50%;margin:0 auto 7px;display:grid;place-items:center;border:3px solid #fff;box-shadow:0 5px 12px -6px rgba(56,40,88,.4);color:var(--ink)}
+.trust .tc svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+footer{margin-top:24px;text-align:center}
+.links{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.links a{display:inline-flex;align-items:center;gap:7px;padding:10px 16px;border-radius:999px;background:#fff;border:2px solid var(--lav);color:var(--ink);font-weight:800;font-size:14px;text-decoration:none}
+.links a svg{font-size:18px;color:var(--ink2)}
+footer p{font-size:12.5px;color:var(--ink-soft);font-weight:700;margin:14px 0 0}
+
+/* ---------- sticky order bar ---------- */
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:20;padding:0 8px;pointer-events:none}
+.bar-in{pointer-events:auto;max-width:460px;margin:0 auto;display:flex;align-items:center;gap:12px;
+  padding:12px 14px calc(12px + env(safe-area-inset-bottom));background:rgba(255,255,255,.94);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-radius:26px 26px 0 0;border:1.5px solid var(--line);border-bottom:0;
+  box-shadow:0 -12px 30px -14px rgba(56,40,88,.35)}
+.bar .tot{flex:none;min-width:98px}
+.bar .tot .k{font-size:11px;font-weight:800;color:var(--ink-soft);display:flex;align-items:center;gap:4px;white-space:nowrap}
+.bar .tot .k svg{color:#C79A12;font-size:13px}
+.bar .tot .v{font-family:var(--head);font-weight:700;font-size:25px;line-height:1.1;white-space:nowrap}
+.bump{animation:bump .3s cubic-bezier(.3,1.6,.5,1)}
+@keyframes bump{0%{transform:scale(1)}40%{transform:scale(1.1)}100%{transform:scale(1)}}
+.bar .btn{flex:1;height:56px;font-size:16.5px}
+
+/* ---------- toast + fallback sheet ---------- */
+.toast{position:fixed;left:50%;bottom:calc(var(--bar-h) + 22px + env(safe-area-inset-bottom));z-index:40;transform:translate(-50%,24px);opacity:0;pointer-events:none;
+  background:var(--ink);color:#fff;font-weight:800;font-size:14.5px;padding:13px 20px;border-radius:999px;box-shadow:0 14px 30px -10px rgba(44,27,74,.6);
+  transition:transform .3s cubic-bezier(.3,1.4,.5,1),opacity .25s;max-width:calc(100vw - 28px);text-align:center}
+.toast.on{transform:translate(-50%,0);opacity:1}
+.sheet-bg{position:fixed;inset:0;z-index:50;background:rgba(44,27,74,.45);display:flex;align-items:flex-end;justify-content:center;padding:12px}
+.sheet-bg[hidden]{display:none}
+.sheet{width:100%;max-width:440px;background:var(--cream);border-radius:26px;padding:18px 16px 16px;box-shadow:0 20px 50px rgba(44,27,74,.4)}
+.sheet h3{font-family:var(--head);font-weight:600;font-size:19px;margin:0 0 4px}
+.sheet p{font-size:13.5px;margin:0 0 10px;color:var(--ink-soft);font-weight:700}
+.sheet textarea{width:100%;height:210px;border-radius:16px;border:2px solid var(--lav);background:#fff;padding:12px;font:600 13.5px/1.45 var(--body);color:var(--ink);resize:none;-webkit-user-select:text;user-select:text}
+.sheet .row{display:flex;gap:8px;margin-top:10px}
+.sheet .row .btn{height:48px;font-size:15.5px;margin:0}
+
+@media (max-height:640px){.stage-card{position:relative;top:0}}
+@media (min-width:700px){
+  .app{padding-top:28px}
+  .blob.b1{width:520px;height:520px;left:-160px;top:-160px}
+  .blob.b2{width:460px;height:460px;right:-140px}
+  .blob.b4{width:480px;height:480px;right:-160px}
+  .blob.b3{width:420px;height:420px}
+  .stage{height:320px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition-duration:.01ms!important}
+}
+</style>
+</head>
+<body>
+
+<!-- shared SVG symbols -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.3 2.6 4.5 6.3 4.5c2.2 0 3.9 1.2 5.7 3.3 1.8-2.1 3.5-3.3 5.7-3.3 3.7 0 5.4 3.8 3.9 7.2C19.5 16.4 12 21 12 21z"/></symbol>
+    <symbol id="i-heart-o" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" d="M12 20s-7-4.3-8.9-8.6C1.8 8.4 3.3 5.5 6.5 5.5c2 0 3.6 1.1 5.5 3.2 1.9-2.1 3.5-3.2 5.5-3.2 3.2 0 4.7 2.9 3.4 5.9C19 15.7 12 20 12 20z"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 1.5c.7 5.6 2.9 7.8 8.5 8.5.6.1.6.9 0 1-5.6.7-7.8 2.9-8.5 8.5-.1.6-.9.6-1 0-.7-5.6-2.9-7.8-8.5-8.5-.6-.1-.6-.9 0-1 5.6-.7 7.8-2.9 8.5-8.5.1-.6.9-.6 1 0z" transform="translate(.5 1.5)"/></symbol>
+    <symbol id="i-paw" viewBox="0 0 24 24"><ellipse cx="12" cy="15.6" rx="5" ry="4.1"/><ellipse cx="5.2" cy="10.6" rx="2.1" ry="2.6" transform="rotate(-18 5.2 10.6)"/><ellipse cx="9.5" cy="6.6" rx="2.1" ry="2.8"/><ellipse cx="14.5" cy="6.6" rx="2.1" ry="2.8"/><ellipse cx="18.8" cy="10.6" rx="2.1" ry="2.6" transform="rotate(18 18.8 10.6)"/></symbol>
+    <symbol id="i-wa" viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 1.9a8.1 8.1 0 1 1-4.2 15l-.4-.2-2.7.7.7-2.6-.2-.4A8.1 8.1 0 0 1 12 3.9zM8.6 7.2c-.2 0-.5.1-.7.4-.3.3-1 1-1 2.300 0 1.300 1 2.700 1.200 2.900.1.2 1.900 3 4.700 4.100 2.300.900 2.800.700 3.300.700.500-.1 1.600-.700 1.900-1.300.2-.6.2-1.200.2-1.300-.1-.1-.3-.2-.6-.3l-1.900-.9c-.3-.1-.5-.2-.7.1l-.9 1.100c-.2.2-.3.2-.6.1-.3-.2-1.200-.5-2.300-1.400-.8-.8-1.400-1.700-1.600-2-.2-.3 0-.4.1-.6l.4-.5.3-.5c.1-.2 0-.4 0-.5l-.9-2.100c-.2-.5-.4-.5-.6-.5h-.3z"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="M12 15V3.5M7.5 7.5 12 3l4.500 4.500M5 12.500V18a2.500 2.500 0 0 0 2.500 2.500h9A2.500 2.500 0 0 0 19 18v-5.500"/></symbol>
+    <symbol id="i-truck" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="M2.500 6.500h11v9.500h-11zM13.500 9.500h4l3.500 3.500v3h-7.500zM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm10 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></symbol>
+    <symbol id="i-insta" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3.500" y="3.500" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="3.900"/></g><circle cx="17" cy="7" r="1.300"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.800"/><path d="M3.500 12h17M12 3.200c2.600 2.600 3.800 5.500 3.800 8.800s-1.200 6.200-3.800 8.800c-2.600-2.600-3.800-5.500-3.800-8.800S9.400 5.800 12 3.200z"/></g></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" d="M4 12c0-2.800 3.600-5 8-5s8 2.200 8 5-3.600 5-8 5M12 14l-3 3 3 3"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="3.400" stroke-linecap="round" stroke-linejoin="round" d="M5 12.500l4.500 4.500L19 7.500"/></symbol>
+  </defs>
+</svg>
+
+<!-- soft blobs, hearts and sparkles -->
+<div class="desk" aria-hidden="true">
+  <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div><div class="blob b5"></div>
+  <div class="deco" style="left:7%;top:108px;width:22px;height:22px;color:#C9A0D8;--rot:-14deg"><svg><use href="#i-heart-o"/></svg></div>
+  <div class="deco" style="right:8%;top:30px;width:24px;height:24px;color:#F5A8C0;--rot:12deg;animation-delay:-2s"><svg fill="currentColor"><use href="#i-heart"/></svg></div>
+  <div class="deco" style="left:9%;top:26px;width:18px;height:18px;color:#F6D56B;animation-delay:-4s"><svg fill="currentColor"><use href="#i-spark"/></svg></div>
+  <div class="deco" style="right:6%;top:150px;width:16px;height:16px;color:#8EA7F0;animation-delay:-1s"><svg fill="currentColor"><use href="#i-spark"/></svg></div>
+  <div class="deco" style="right:5%;top:62%;width:22px;height:22px;color:#C9B6E0;--rot:10deg;animation-delay:-3s"><svg fill="currentColor"><use href="#i-paw"/></svg></div>
+  <div class="deco" style="left:4%;top:78%;width:18px;height:18px;color:#F5A8C0;--rot:-10deg;animation-delay:-5s"><svg fill="currentColor"><use href="#i-heart"/></svg></div>
+</div>
+
+<main class="app">
+  <header class="hero">
+    <a class="wordmark" href="https://pawstel.sitesplaced.site/" target="_blank" rel="noopener" aria-label="Pawstel">
+      <span aria-hidden="true">Pa</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path fill="#2A3BA0" d="M12 22s-8.300-5-10.600-10.200C-.2 7.600 1.900 3.200 6.100 3.200c2.400 0 4.200 1.300 5.900 3.500 1.700-2.200 3.500-3.500 5.900-3.500 4.200 0 6.300 4.400 4.700 8.600C20.300 17 12 22 12 22z"/>
+        <g fill="#FFF8F0"><ellipse cx="12" cy="14.200" rx="2.900" ry="2.300"/><circle cx="7.900" cy="11" r="1.300"/><circle cx="10.500" cy="8.900" r="1.350"/><circle cx="13.500" cy="8.900" r="1.350"/><circle cx="16.100" cy="11" r="1.300"/></g>
+      </svg>
+      <span aria-hidden="true">stel</span>
+    </a>
+    <div><span class="tagline">Pastel, waterproof, personalised dog gear · UAE</span></div>
+    <h1>Design your dog's <span class="u">collar</span> 🐾</h1>
+  </header>
+
+  <!-- live preview -->
+  <section class="stage-card" aria-label="Live collar preview">
+    <div class="stage" id="stage">
+      <div class="c2d" id="c2d" aria-hidden="true">
+        <div class="c2d-wrap"><div class="c2d-ring"></div><div class="c2d-band" id="c2dBand"></div><div class="c2d-buckle"></div></div>
+      </div>
+      <canvas id="gl" role="img" aria-label="3D preview of your collar. Drag to rotate."></canvas>
+      <span class="sp" style="left:8%;top:12%"><svg><use href="#i-spark"/></svg></span>
+      <span class="sp" style="right:9%;top:16%;width:13px;height:13px;color:#C9A0D8;animation-delay:-1.4s"><svg><use href="#i-spark"/></svg></span>
+      <span class="sp" style="right:15%;top:8%;width:14px;height:14px;color:#F5A8C0;animation-delay:-2.2s"><svg><use href="#i-heart"/></svg></span>
+      <span class="hint" id="hint"><svg class="i"><use href="#i-rotate"/></svg>Drag to spin</span>
+      <span class="size-tag" id="sizeTag">Size M</span>
+    </div>
+    <div class="chips" id="chips" role="group" aria-label="Letter charms. Tap a letter to change its colour."></div>
+  </section>
+
+  <!-- 1 name -->
+  <section class="card">
+    <h2><span class="num">1</span><label for="nameInput">Your dog's name</label></h2>
+    <div class="name-row">
+      <input id="nameInput" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" placeholder="Type a name" aria-describedby="nameHelp">
+      <span class="counter" id="counter" aria-hidden="true">0/10</span>
+    </div>
+    <div class="name-meta"><span id="nameHelp">Letters A to Z, up to 10.</span><span class="pill-butter">Letters AED 5 each</span></div>
+  </section>
+
+  <!-- 2 collar colour -->
+  <section class="card">
+    <h2><span class="num">2</span>Collar colour <span class="sel" id="collarSel">Lilac</span></h2>
+    <div class="swatches" id="collarSwatches" role="group" aria-label="Collar colour"></div>
+  </section>
+
+  <!-- 3 letter colours -->
+  <section class="card">
+    <h2><span class="num">3</span>Letter colours <span class="sel" id="letterSel">Rainbow</span></h2>
+    <div class="seg mode" role="group" aria-label="Letter colour mode">
+      <button type="button" id="modeSingle" aria-pressed="false">Single colour</button>
+      <button type="button" id="modeRainbow" aria-pressed="true">Rainbow</button>
+    </div>
+    <div class="mix-tag" id="mixTag">Custom mix ✨ You are colouring letters one by one.</div>
+    <div class="swatches" id="letterSwatches" role="group" aria-label="Letter colour"></div>
+    <p class="note">Tip: tap any letter under the collar to change just that one.</p>
+  </section>
+
+  <!-- 4 size -->
+  <section class="card">
+    <h2><span class="num">4</span>Size <span class="sel">XS to XL · XS fits cats too</span></h2>
+    <div class="seg" id="sizes" role="group" aria-label="Collar size"></div>
+  </section>
+
+  <!-- 5 add-ons -->
+  <section class="card">
+    <h2><span class="num">5</span>Make it a set</h2>
+    <div class="addons">
+      <button type="button" class="addon leash" id="addLeash" aria-pressed="false">
+        <span class="tick"><svg class="i"><use href="#i-check"/></svg></span>
+        <span class="ico" aria-hidden="true">🦮</span>
+        <span class="t">Matching leash</span>
+        <span class="p"><small>AED</small>79</span>
+      </button>
+      <button type="button" class="addon harness" id="addHarness" aria-pressed="false">
+        <span class="tick"><svg class="i"><use href="#i-check"/></svg></span>
+        <span class="ico" aria-hidden="true">🎀</span>
+        <span class="t">Matching harness</span>
+        <span class="p"><small>AED</small>130</span>
+      </button>
+    </div>
+    <div class="trio-note" id="trioNote" aria-live="polite"></div>
+  </section>
+
+  <!-- summary -->
+  <section class="card summary" aria-label="Order summary">
+    <h2><svg class="i" style="color:var(--blush)"><use href="#i-heart"/></svg>Your order</h2>
+    <ul class="rows" id="rows"></ul>
+    <div class="total-row"><span class="l">Total</span><span class="v" id="total2">AED 105</span></div>
+    <div class="summary-foot">
+      <span class="badge-delivery"><svg class="i"><use href="#i-truck"/></svg>Free UAE delivery</span>
+      <span class="design-line" id="designLine"></span>
+    </div>
+    <button type="button" class="btn btn-share" id="shareBtn"><svg class="i"><use href="#i-share"/></svg>Share my design</button>
+  </section>
+
+  <div class="trust" aria-label="Why Pawstel">
+    <div><span class="tc" style="background:var(--sky)"><svg viewBox="0 0 24 24"><path d="M12 3.500c3 3.700 5.500 6.600 5.500 10a5.500 5.500 0 0 1-11 0c0-3.400 2.500-6.300 5.500-10z"/><path d="M9.500 14.500a2.500 2.500 0 0 0 2 2.300"/></svg></span>Waterproof &amp; easy clean</div>
+    <div><span class="tc" style="background:var(--lilac)"><svg viewBox="0 0 24 24"><path d="M12 3l7 2.500v5.500c0 4.500-2.900 7.900-7 10-4.100-2.100-7-5.500-7-10V5.500z"/><path d="M8.500 9l7 6M15.500 9l-7 6M12 7v10"/></svg></span>Strong nylon core</div>
+    <div><span class="tc" style="background:var(--mint)"><svg viewBox="0 0 24 24"><path d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14z"/><path d="M5 19l8.500-8.500"/></svg></span>Non-toxic &amp; BPA free</div>
+    <div><span class="tc" style="background:var(--blush)"><svg viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="14" rx="4"/><path d="M7.500 15.500l2.500-7 2.500 7M8.300 13.500h3.400M15 15.500v-3.300a1.700 1.700 0 0 1 3.400 0v3.300M15 13.800h3.400" stroke-width="1.700"/></svg></span>Personalised letter charms</div>
+  </div>
+
+  <footer>
+    <div class="links">
+      <a href="https://www.instagram.com/pawstel.ae/" target="_blank" rel="noopener"><svg class="i"><use href="#i-insta"/></svg>@pawstel.ae</a>
+      <a href="https://pawstel.sitesplaced.site/" target="_blank" rel="noopener"><svg class="i"><use href="#i-globe"/></svg>Website</a>
+    </div>
+    <p>Pastel, waterproof, personalised dog gear · UAE</p>
+  </footer>
+</main>
+
+<!-- sticky order bar -->
+<div class="bar">
+  <div class="bar-in">
+    <div class="tot">
+      <div class="k"><svg class="i"><use href="#i-truck"/></svg>Free UAE delivery</div>
+      <div class="v" id="total" aria-live="polite">AED 105</div>
+    </div>
+    <button type="button" class="btn btn-wa" id="orderBtn"><svg class="i"><use href="#i-wa"/></svg>Order on WhatsApp</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<div class="sheet-bg" id="sheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <h3 id="sheetTitle">Copy your design</h3>
+    <p>We could not copy automatically. Select the text below, copy it, then paste it in WhatsApp.</p>
+    <textarea id="sheetText" readonly aria-label="Your order summary"></textarea>
+    <div class="row">
+      <button type="button" class="btn btn-share" id="sheetClose">Close</button>
+      <a class="btn btn-wa" id="sheetWa" target="_blank" rel="noopener"><svg class="i"><use href="#i-wa"/></svg>Open WhatsApp</a>
+    </div>
+  </div>
+</div>
+
+<!-- =====================================================================
+     1) APP LOGIC (works without WebGL)
+     ===================================================================== -->
+<script>
+const WHATSAPP_URL = "https://wa.me/message/GEXG6PBFNRE2K1";
+const WEBSITE_URL  = "https://pawstel.sitesplaced.site/";
+
+const PRICES = { COLLAR: 105, LETTER: 5, LEASH: 79, HARNESS: 130, TRIO: 290 };
+const MAX_LETTERS = 10;
+
+/* In-stock colours only (Dec 2026). Gear = collar, leash, harness. Letters = the 4 silicone charm colours. */
+const COLLAR_COLOURS = [
+  { name: "Lilac Dream", hex: "#B9A3DA" },
+  { name: "Yellow",      hex: "#F5CC74" },
+  { name: "Blue",        hex: "#6D90D9" }
+];
+const LETTER_COLOURS = [
+  { name: "Lilac",     hex: "#AF9BC8" },
+  { name: "Baby blue", hex: "#B1D1EE" },
+  { name: "Butter",    hex: "#F5CC74" },
+  { name: "Blush",     hex: "#E9A19B" }
+];
+const RAINBOW = ["Blush", "Butter", "Baby blue", "Lilac"];
+const SIZES = ["XS", "S", "M", "L", "XL"];
+const sizeLabel = s => s === "XS" ? "XS (also fits cats)" : s;
+const HEX = {}; COLLAR_COLOURS.concat(LETTER_COLOURS).forEach(c => HEX[c.name] = c.hex);
+
+/* ---------- pure helpers ---------- */
+function sanitizeName(raw) {
+  return String(raw == null ? "" : raw)
+    .normalize("NFD")            // É -> E + accent, accent is then stripped
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "")      // filter first...
+    .slice(0, MAX_LETTERS);      // ...then cap at 10
+}
+function calcPrice(name, leash, harness) {
+  const n = sanitizeName(name).length;
+  const items = [];
+  if (leash && harness) {
+    items.push({ label: "Trio set", sub: "Collar + leash + harness", amount: PRICES.TRIO });
+  } else {
+    items.push({ label: "Collar", amount: PRICES.COLLAR });
+    if (leash)   items.push({ label: "Leash",   amount: PRICES.LEASH });
+    if (harness) items.push({ label: "Harness", amount: PRICES.HARNESS });
+  }
+  items.push({ label: "Letters × " + n, sub: n ? "AED " + PRICES.LETTER + " each" : "", amount: n * PRICES.LETTER });
+  return { letters: n, items, total: items.reduce((s, i) => s + i.amount, 0), trio: !!(leash && harness) };
+}
+const aed = v => "AED " + v;
+const rainbowAt = i => RAINBOW[i % RAINBOW.length];
+
+/* ---------- state ---------- */
+const state = {
+  name: "LUNA",
+  collar: "Lilac Dream",
+  letters: [],          // one colour name per letter: the source of truth
+  mode: "rainbow",      // rainbow | single | custom
+  single: "Blush",
+  size: "M",
+  leash: false,
+  harness: false
+};
+const listeners = [];
+function emit() { listeners.forEach(fn => { try { fn(state); } catch (e) { console.error(e); } }); }
+
+function applyMode() {
+  const n = state.name.length;
+  if (state.mode === "rainbow")      state.letters = Array.from({ length: n }, (_, i) => rainbowAt(i));
+  else if (state.mode === "single")  state.letters = Array.from({ length: n }, () => state.single);
+  else                               state.letters = Array.from({ length: n }, (_, i) => state.letters[i] || rainbowAt(i));
+}
+function setName(raw) {
+  const name = sanitizeName(raw);
+  if (!name.length && state.mode === "custom") state.mode = "rainbow";
+  state.name = name; applyMode(); emit();
+}
+function setCollar(c)  { if (COLLAR_COLOURS.some(x => x.name === c)) { state.collar = c; emit(); } }
+function setMode(m)    { state.mode = m; applyMode(); emit(); }
+function setSingle(c)  { state.single = c; state.mode = "single"; applyMode(); emit(); }
+function cycleLetter(i) {
+  if (i < 0 || i >= state.name.length) return;
+  const names = LETTER_COLOURS.map(c => c.name);
+  state.letters[i] = names[(names.indexOf(state.letters[i]) + 1) % names.length];
+  state.mode = "custom"; emit();
+}
+function setSize(s)    { state.size = s; emit(); }
+function toggle(k)     { state[k] = !state[k]; emit(); }
+
+function buildSummary(s) {
+  s = s || state;
+  const p = calcPrice(s.name, s.leash, s.harness);
+  const L = [];
+  L.push("🐾 Pawstel order");
+  L.push("");
+  L.push("Dog's name: " + (s.name || "(no name, plain collar)"));
+  if (s.name) L.push("Letters: " + s.name.split("").map((ch, i) => ch + " (" + s.letters[i] + ")").join(", "));
+  L.push("Collar colour: " + s.collar);
+  L.push("Size: " + sizeLabel(s.size));
+  L.push("Add-ons: " + (p.trio ? "Trio set (collar + leash + harness)" : s.leash ? "Leash" : s.harness ? "Harness" : "None"));
+  L.push("");
+  p.items.forEach(it => L.push(it.label + ": " + aed(it.amount)));
+  L.push("Total: " + aed(p.total));
+  L.push("Free UAE delivery");
+  return L.join("\n");
+}
+
+/* expose for the 3D module and for quick self-checks in the console */
+window.Pawstel = {
+  state, PRICES, COLLAR_COLOURS, LETTER_COLOURS, RAINBOW, HEX, SIZES,
+  sanitizeName, calcPrice, buildSummary, setName, setCollar, setMode, setSingle, cycleLetter, setSize, toggle,
+  subscribe(fn) { listeners.push(fn); fn(state); },
+  scene: null
+};
+
+/* ---------- UI ---------- */
+const $ = id => document.getElementById(id);
+const input = $("nameInput");
+
+function makeSwatches(host, list, onPick) {
+  list.forEach(c => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "swatch"; b.dataset.c = c.name;
+    b.style.setProperty("--c", c.hex);
+    b.setAttribute("aria-pressed", "false");
+    b.innerHTML = '<span class="dot"></span><span>' + c.name + "</span>";
+    b.addEventListener("click", () => onPick(c.name));
+    host.appendChild(b);
+  });
+}
+makeSwatches($("collarSwatches"), COLLAR_COLOURS, setCollar);
+makeSwatches($("letterSwatches"), LETTER_COLOURS, setSingle);
+SIZES.forEach(s => {
+  const b = document.createElement("button");
+  b.type = "button"; b.innerHTML = s === "XS" ? 'XS<small class="cats"> · cats too</small>' : s; b.dataset.s = s; b.setAttribute("aria-pressed", "false");
+  b.addEventListener("click", () => setSize(s));
+  $("sizes").appendChild(b);
+});
+
+input.value = state.name;
+input.addEventListener("input", e => {
+  const clean = sanitizeName(input.value);
+  // Android keyboards keep normal typing "in composition": always update the design,
+  // but only rewrite the field itself once the keyboard has committed the text.
+  if (!e.isComposing && input.value !== clean) input.value = clean;
+  setName(clean);
+});
+const tidyInput = () => { const clean = sanitizeName(input.value); if (input.value !== clean) input.value = clean; setName(clean); };
+input.addEventListener("compositionend", tidyInput);
+input.addEventListener("blur", tidyInput);
+input.addEventListener("keydown", e => { if (e.key === "Enter") input.blur(); });
+let firstFocus = true;
+input.addEventListener("focus", () => { if (firstFocus) { firstFocus = false; setTimeout(() => input.select(), 0); } });
+
+$("modeSingle").addEventListener("click", () => setMode("single"));
+$("modeRainbow").addEventListener("click", () => setMode("rainbow"));
+$("addLeash").addEventListener("click", () => toggle("leash"));
+$("addHarness").addEventListener("click", () => toggle("harness"));
+
+let prevName = null, prevTotal = null;
+function renderUI(s) {
+  const p = calcPrice(s.name, s.leash, s.harness);
+  document.documentElement.style.setProperty("--collar", HEX[s.collar]);
+
+  // chips (rebuilt only when the name changes, recoloured otherwise)
+  const chips = $("chips");
+  if (s.name !== prevName) {
+    const focusIdx = document.activeElement && document.activeElement.classList.contains("chip") ? +document.activeElement.dataset.i : -1;
+    chips.innerHTML = "";
+    if (!s.name) {
+      chips.innerHTML = '<span class="chips-empty">Type a name to add letter charms ✨</span>';
+    } else {
+      s.name.split("").forEach((ch, i) => {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "chip"; b.dataset.i = i; b.textContent = ch;
+        if (prevName !== null && (i >= prevName.length || prevName[i] !== ch)) b.classList.add("pop");
+        b.addEventListener("click", () => { cycleLetter(i); b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); });
+        chips.appendChild(b);
+      });
+      if (focusIdx >= 0 && chips.children[focusIdx]) chips.children[focusIdx].focus();
+    }
+  }
+  Array.prototype.forEach.call(chips.querySelectorAll(".chip"), (b, i) => {
+    const col = s.letters[i];
+    b.style.setProperty("--c", HEX[col]);
+    b.classList.toggle("white", col === "White");
+    b.setAttribute("aria-label", "Letter " + s.name[i] + ", " + col + ". Tap to change colour.");
+  });
+
+  // 2D fallback collar
+  const band = $("c2dBand");
+  band.style.setProperty("--n", Math.max(4, s.name.length));
+  band.innerHTML = s.name.split("").map((ch, i) => '<span style="color:' + HEX[s.letters[i]] + '">' + ch + "</span>").join("");
+
+  // name
+  $("counter").textContent = s.name.length + "/" + MAX_LETTERS;
+  if (document.activeElement !== input && input.value !== s.name) input.value = s.name;
+
+  // swatches
+  Array.prototype.forEach.call($("collarSwatches").children, b => b.setAttribute("aria-pressed", String(b.dataset.c === s.collar)));
+  $("collarSel").textContent = s.collar;
+  Array.prototype.forEach.call($("letterSwatches").children, b => b.setAttribute("aria-pressed", String(s.mode === "single" && b.dataset.c === s.single)));
+  $("letterSwatches").classList.toggle("dim", s.mode !== "single");
+  $("modeSingle").setAttribute("aria-pressed", String(s.mode === "single"));
+  $("modeRainbow").setAttribute("aria-pressed", String(s.mode === "rainbow"));
+  $("mixTag").classList.toggle("on", s.mode === "custom");
+  $("letterSel").textContent = s.mode === "rainbow" ? "Rainbow" : s.mode === "single" ? s.single : "Custom mix";
+
+  // size
+  Array.prototype.forEach.call($("sizes").children, b => b.setAttribute("aria-pressed", String(b.dataset.s === s.size)));
+  $("sizeTag").textContent = "Size " + sizeLabel(s.size);
+
+  // add-ons
+  $("addLeash").setAttribute("aria-pressed", String(s.leash));
+  $("addHarness").setAttribute("aria-pressed", String(s.harness));
+  const tn = $("trioNote"), save = PRICES.COLLAR + PRICES.LEASH + PRICES.HARNESS - PRICES.TRIO;
+  tn.classList.toggle("on", p.trio);
+  tn.innerHTML = '<svg class="i"><use href="#i-heart"/></svg><span>' + (p.trio
+    ? "Trio set unlocked: collar + leash + harness for AED " + PRICES.TRIO + ". You save AED " + save + "."
+    : (s.leash || s.harness)
+      ? "Add the " + (s.leash ? "harness" : "leash") + " too and it becomes the Trio set for AED " + PRICES.TRIO + "."
+      : "Pick both for the Trio set: AED " + PRICES.TRIO + " instead of AED " + (PRICES.TRIO + save) + ".") + "</span>";
+
+  // summary
+  $("rows").innerHTML = p.items.map(it =>
+    "<li><span>" + it.label + (it.sub ? "<small>" + it.sub + "</small>" : "") + "</span><span>" + aed(it.amount) + "</span></li>").join("");
+  $("designLine").textContent = s.collar + " collar · Size " + sizeLabel(s.size);
+  const t = aed(p.total);
+  $("total").textContent = t; $("total2").textContent = t;
+  if (prevTotal !== null && prevTotal !== p.total) {
+    const el = $("total"); el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump");
+  }
+  prevTotal = p.total; prevName = s.name;
+}
+applyMode();
+Pawstel.subscribe(renderUI);
+
+/* ---------- toast ---------- */
+let toastTimer;
+function toast(msg, ms) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("on");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), ms || 3200);
+}
+
+/* ---------- order on WhatsApp: copy summary, toast, open link ---------- */
+function legacyCopy(text) {
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;font-size:16px";
+    document.body.appendChild(ta);
+    ta.select(); ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch (e) { return false; }
+}
+function showSheet(text) {
+  $("sheetText").value = text; $("sheetWa").href = WHATSAPP_URL; $("sheet").hidden = false;
+  setTimeout(() => { const ta = $("sheetText"); ta.focus(); ta.select(); }, 60);
+}
+$("sheetClose").addEventListener("click", () => { $("sheet").hidden = true; });
+$("sheet").addEventListener("click", e => { if (e.target === $("sheet")) $("sheet").hidden = true; });
+
+$("orderBtn").addEventListener("click", () => {
+  const text = buildSummary();
+  const COPIED = "Design copied, just paste it in WhatsApp";
+  // Everything here runs synchronously inside the tap, so the copy succeeds before the new tab
+  // takes focus and the new tab is never popup-blocked.
+  const copiedNow = legacyCopy(text);
+  let pending = null;
+  try { if (navigator.clipboard && navigator.clipboard.writeText) pending = navigator.clipboard.writeText(text); } catch (e) { pending = null; }
+  if (copiedNow) { toast(COPIED); if (pending) pending.catch(() => {}); }
+  else if (pending) pending.then(() => toast(COPIED), () => showSheet(text));
+  else showSheet(text);
+  window.open(WHATSAPP_URL, "_blank", "noopener");
+});
+
+/* ---------- share card (1080 x 1350 PNG) ---------- */
+function rr(ctx, x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath(); ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function heartPath(ctx, cx, cy, s) {           // s = full width
+  const k = s / 24, X = v => cx + (v - 12) * k, Y = v => cy + (v - 12.5) * k;
+  ctx.beginPath(); ctx.moveTo(X(12), Y(22));
+  ctx.bezierCurveTo(X(12), Y(22), X(3.700), Y(17), X(1.400), Y(11.800));
+  ctx.bezierCurveTo(X(-0.200), Y(7.600), X(1.900), Y(3.200), X(6.100), Y(3.200));
+  ctx.bezierCurveTo(X(8.500), Y(3.200), X(10.300), Y(4.500), X(12), Y(6.700));
+  ctx.bezierCurveTo(X(13.700), Y(4.500), X(15.500), Y(3.200), X(17.900), Y(3.200));
+  ctx.bezierCurveTo(X(22.100), Y(3.200), X(24.200), Y(7.600), X(22.600), Y(11.800));
+  ctx.bezierCurveTo(X(20.300), Y(17), X(12), Y(22), X(12), Y(22)); ctx.closePath();
+}
+function sparkle(ctx, x, y, r, col) {
+  ctx.save(); ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x, y - r);
+  ctx.quadraticCurveTo(x + r * .12, y - r * .12, x + r, y); ctx.quadraticCurveTo(x + r * .12, y + r * .12, x, y + r);
+  ctx.quadraticCurveTo(x - r * .12, y + r * .12, x - r, y); ctx.quadraticCurveTo(x - r * .12, y - r * .12, x, y - r);
+  ctx.fill(); ctx.restore();
+}
+function drawWordmark(ctx, cx, y, size) {      // y = baseline
+  ctx.save();
+  ctx.font = "700 " + size + "px Fredoka, sans-serif"; ctx.fillStyle = "#2A3BA0"; ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
+  const a = "Pa", b = "stel", hw = size * .82;
+  const wa = ctx.measureText(a).width, wb = ctx.measureText(b).width, total = wa + hw + wb;
+  let x = cx - total / 2;
+  ctx.fillText(a, x, y); x += wa;
+  const hx = x + hw / 2, hy = y - size * .30;
+  heartPath(ctx, hx, hy, hw); ctx.fill();
+  ctx.fillStyle = "#FFF8F0"; const k = hw / 24;
+  [[12, 14.200, 2.900, 2.300], [7.900, 11, 1.300, 1.300], [10.500, 8.900, 1.350, 1.350], [13.500, 8.900, 1.350, 1.350], [16.100, 11, 1.300, 1.300]].forEach(e => {
+    ctx.beginPath(); ctx.ellipse(hx + (e[0] - 12) * k, hy + (e[1] - 12.500) * k, e[2] * k, e[3] * k, 0, 0, Math.PI * 2); ctx.fill();
+  });
+  ctx.fillStyle = "#2A3BA0"; ctx.fillText(b, x + hw, y);
+  ctx.restore();
+}
+function drawCollar2D(ctx, cx, cy, w, s) {     // used when the 3D snapshot is unavailable
+  const h = w * .2, x = cx - w / 2, y = cy - h / 2, col = HEX[s.collar];
+  ctx.save();
+  ctx.shadowColor = "rgba(56,40,88,.22)"; ctx.shadowBlur = 40; ctx.shadowOffsetY = 26;
+  ctx.fillStyle = col; rr(ctx, x + w * .05, y + h * .08, w * .8, h * .84, h * .2); ctx.fill();
+  ctx.shadowColor = "transparent";
+  let g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, "rgba(255,255,255,.4)"); g.addColorStop(.35, "rgba(255,255,255,0)"); g.addColorStop(1, "rgba(44,27,74,.16)");
+  ctx.fillStyle = g; rr(ctx, x + w * .05, y + h * .08, w * .8, h * .84, h * .2); ctx.fill();
+  ctx.lineWidth = h * .09; ctx.strokeStyle = "#D5DAE3"; rr(ctx, x, y + h * .16, w * .1, h * .68, h * .3); ctx.stroke();
+  ctx.fillStyle = col; rr(ctx, x + w * .73, y + h * .12, w * .09, h * .76, h * .12); ctx.fill();
+  rr(ctx, x + w * .78, y, w * .22, h, h * .16); ctx.fill();
+  ctx.fillStyle = g; rr(ctx, x + w * .78, y, w * .22, h, h * .16); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.6)"; heartPath(ctx, x + w * .89, y + h * .5, h * .3); ctx.fill();
+  const n = Math.max(4, s.name.length), fs = Math.min(h * .66, (w * .58) / n * 1.300);
+  ctx.font = "700 " + fs + "px Fredoka, sans-serif"; ctx.textBaseline = "middle"; ctx.textAlign = "center";
+  const step = Math.min(fs * .8, (w * .58) / n), x0 = x + w * .41 - step * (s.name.length - 1) / 2;
+  s.name.split("").forEach((ch, i) => {
+    ctx.fillStyle = "rgba(44,27,74,.2)"; ctx.fillText(ch, x0 + i * step, cy + fs * .1);
+    ctx.fillStyle = HEX[s.letters[i]]; ctx.fillText(ch, x0 + i * step, cy + fs * .03);
+  });
+  ctx.restore();
+}
+function buildShareCard() {
+  const s = state, p = calcPrice(s.name, s.leash, s.harness);
+  const W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#FFF8F0"; ctx.fillRect(0, 0, W, H);
+  [[-40, 60, 250, "#E3D5F2"], [1090, 40, 230, "#CFE7F1"], [-60, 820, 210, "#FBD9E3"], [1120, 900, 250, "#FBEDB8"], [60, 1380, 220, "#D5F0E3"]].forEach(b => {
+    ctx.globalAlpha = .5; ctx.fillStyle = b[3]; ctx.beginPath(); ctx.arc(b[0], b[1], b[2], 0, Math.PI * 2); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+  sparkle(ctx, 120, 250, 26, "#F6D56B"); sparkle(ctx, 965, 300, 20, "#8EA7F0"); sparkle(ctx, 930, 1010, 22, "#F6D56B"); sparkle(ctx, 150, 1040, 16, "#C9A0D8");
+  ctx.fillStyle = "#F5A8C0"; heartPath(ctx, 955, 150, 50); ctx.fill();
+  ctx.fillStyle = "#C9A0D8"; heartPath(ctx, 110, 420, 34); ctx.fill();
+
+  drawWordmark(ctx, W / 2, 170, 128);
+  // tagline pill
+  ctx.font = "800 30px Nunito, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  const tag = "Pastel, waterproof, personalised dog gear", tw = ctx.measureText(tag).width + 64;
+  ctx.fillStyle = "#fff"; rr(ctx, W / 2 - tw / 2, 206, tw, 60, 30); ctx.fill();
+  ctx.lineWidth = 4; ctx.strokeStyle = "#C9B6E0"; ctx.stroke();
+  ctx.fillStyle = "#382858"; ctx.fillText(tag, W / 2, 238);
+
+  // headline
+  ctx.fillStyle = "#2C1B4A"; ctx.font = "600 72px Fredoka, sans-serif"; ctx.textBaseline = "alphabetic";
+  ctx.fillText(s.name ? s.name + "'s collar" : "My Pawstel collar", W / 2, 368);
+
+  // product window
+  const px = 60, py = 410, pw = 960, ph = 560;
+  ctx.save(); ctx.shadowColor = "rgba(56,40,88,.2)"; ctx.shadowBlur = 50; ctx.shadowOffsetY = 22;
+  ctx.fillStyle = "#fff"; rr(ctx, px, py, pw, ph, 56); ctx.fill(); ctx.restore();
+  const g = ctx.createRadialGradient(W / 2, py + 60, 40, W / 2, py + ph / 2, 620);
+  g.addColorStop(0, "#FFFFFF"); g.addColorStop(.5, "#FDF6FB"); g.addColorStop(1, "#F1E6FA");
+  ctx.fillStyle = g; rr(ctx, px + 10, py + 10, pw - 20, ph - 20, 48); ctx.fill();
+  let snap = null;
+  try { snap = Pawstel.scene && Pawstel.scene.snapshot(pw - 20, ph - 20); } catch (e) { snap = null; }
+  if (snap) ctx.drawImage(snap, px + 10, py + 10, pw - 20, ph - 20);
+  else drawCollar2D(ctx, W / 2, py + ph / 2, 780, s);
+
+  // detail pills
+  const pills = [[s.collar + " collar", HEX[s.collar]], ["Size " + sizeLabel(s.size), "#EFE7F8"]];
+  if (p.trio) pills.push(["Trio set", "#FCD3E0"]); else { if (s.leash) pills.push(["+ Leash", "#CFEFE0"]); if (s.harness) pills.push(["+ Harness", "#E4D0EE"]); }
+  ctx.font = "800 34px Nunito, sans-serif"; ctx.textBaseline = "middle";
+  const ws = pills.map(pl => ctx.measureText(pl[0]).width + 60), gap = 18, tot = ws.reduce((a, b) => a + b, 0) + gap * (pills.length - 1);
+  let x = W / 2 - tot / 2;
+  pills.forEach((pl, i) => {
+    ctx.fillStyle = pl[1]; rr(ctx, x, 1010, ws[i], 68, 34); ctx.fill();
+    ctx.fillStyle = "#2C1B4A"; ctx.fillText(pl[0], x + ws[i] / 2, 1046); x += ws[i] + gap;
+  });
+
+  // total + delivery
+  ctx.textBaseline = "alphabetic"; ctx.fillStyle = "#2C1B4A"; ctx.font = "700 96px Fredoka, sans-serif";
+  ctx.fillText(aed(p.total), W / 2, 1186);
+  ctx.font = "800 32px Nunito, sans-serif"; ctx.textBaseline = "middle";
+  const d = "Free UAE delivery", dw = ctx.measureText(d).width + 64;
+  ctx.fillStyle = "#F6D56B"; rr(ctx, W / 2 - dw / 2, 1212, dw, 62, 31); ctx.fill();
+  ctx.fillStyle = "#2C1B4A"; ctx.fillText(d, W / 2, 1245);
+  ctx.font = "800 28px Nunito, sans-serif"; ctx.fillStyle = "#6A5A8C";
+  ctx.fillText("@pawstel.ae  ·  pawstel.sitesplaced.site", W / 2, 1312);
+  return c;
+}
+function canvasToFile(c, filename) {            // synchronous, so the tap gesture is still live for navigator.share
+  const data = c.toDataURL("image/png").split(",")[1], bin = atob(data), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return new File([u8], filename, { type: "image/png" });
+}
+function downloadFile(file) {
+  const url = URL.createObjectURL(file), a = document.createElement("a");
+  a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  toast("Design saved to your downloads");
+}
+$("shareBtn").addEventListener("click", () => {
+  let file;
+  try { file = canvasToFile(buildShareCard(), "pawstel-" + (state.name || "collar").toLowerCase() + ".png"); }
+  catch (e) { console.error(e); toast("Sorry, could not create the image"); return; }
+  const text = (state.name ? "I designed " + state.name + "'s Pawstel collar 🐾 " : "I designed a Pawstel collar 🐾 ")
+    + state.collar + " collar, size " + sizeLabel(state.size) + ". Design yours:";
+  const data = { files: [file], title: "My Pawstel design", text: text, url: WEBSITE_URL };
+  if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+    navigator.share(data).catch(err => { if (!err || err.name !== "AbortError") downloadFile(file); });
+  } else {
+    downloadFile(file);
+  }
+});
+Pawstel.buildShareCard = buildShareCard;
+</script>
+
+<!-- =====================================================================
+     2) LIVE 3D PREVIEW (Three.js r160)
+     ===================================================================== -->
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { FontLoader } from "three/addons/loaders/FontLoader.js";
+import { TextGeometry } from "three/addons/geometries/TextGeometry.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+const P = window.Pawstel;
+const FONT_URLS = [
+  "https://cdn.jsdelivr.net/npm/@compai/font-fredoka-one@0.0.3/data/typefaces/normal-400.json",   // chunky rounded
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/fonts/helvetiker_bold.typeface.json"       // fallback
+];
+const stage = document.getElementById("stage");
+const canvas = document.getElementById("gl");
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+/* collar dimensions (scene units) */
+const R0 = 1.5, BAND_H = 0.62, BAND_T = 0.1, CAP_H = 0.4, GAP = 0.045;
+const TH_BUCKLE = 1.2, TH_RING = -1.2, LETTER_ZONE = 0.72;         // radians from the front
+const SIZE_SCALE = { XS: 0.86, S: 0.93, M: 1, L: 1.07, XL: 1.14, Cat: 0.82 };
+
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+} catch (e) { renderer = null; }
+
+if (renderer) init();
+
+function init() {
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.NoToneMapping;          // keeps the pastels true to the swatches
+  renderer.setClearColor(0x000000, 0);
+
+  const scene = new THREE.Scene();
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+  const FOV = 30;
+  const camera = new THREE.PerspectiveCamera(FOV, 1.3, 0.1, 60);
+  const HOME = { az: 0.14, el: 0.21 };
+
+  /* soft pastel lighting: hemisphere + warm key + cool fill */
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xeadcf7, 0.72));
+  const key = new THREE.DirectionalLight(0xfff0dc, 1.25); key.position.set(3.5, 5, 6); scene.add(key);
+  const fill = new THREE.DirectionalLight(0xdbe6ff, 0.45); fill.position.set(-6, 1.5, 3); scene.add(fill);
+  const rim = new THREE.DirectionalLight(0xffffff, 0.3); rim.position.set(0, 4, -6); scene.add(rim);
+  const front = new THREE.DirectionalLight(0xffffff, 0.36); front.position.set(0.5, 0.8, 8); scene.add(front);
+
+  const collar = new THREE.Group(); scene.add(collar);
+
+  /* ---------- materials ---------- */
+  const bandMat = new THREE.MeshPhysicalMaterial({ roughness: 0.42, metalness: 0, clearcoat: 0.55, clearcoatRoughness: 0.32, envMapIntensity: 0.55 });
+  const edgeMat = new THREE.MeshPhysicalMaterial({ roughness: 0.45, clearcoat: 0.4, clearcoatRoughness: 0.4, envMapIntensity: 0.5 });
+  const buckleMat = new THREE.MeshPhysicalMaterial({ roughness: 0.26, clearcoat: 0.9, clearcoatRoughness: 0.16, envMapIntensity: 0.7 });
+  const buckleHiMat = new THREE.MeshPhysicalMaterial({ roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.2, envMapIntensity: 0.7 });
+  const metalMat = new THREE.MeshStandardMaterial({ color: 0xe9ecf2, metalness: 1, roughness: 0.2, envMapIntensity: 1.25 });
+  const linerMat = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, envMapIntensity: 0.3, map: weaveTexture() });
+
+  const tweens = [];                               // smooth recolouring
+  const tint = (mat, col) => {
+    let t = tweens.find(x => x.mat === mat);
+    if (!t) { t = { mat, target: new THREE.Color() }; tweens.push(t); mat.color.copy(col); }
+    t.target.copy(col);
+  };
+
+  function weaveTexture() {
+    const c = document.createElement("canvas"); c.width = c.height = 32;
+    const x = c.getContext("2d");
+    x.fillStyle = "#ffffff"; x.fillRect(0, 0, 32, 32);
+    x.fillStyle = "#dcdcdc";
+    x.fillRect(0, 0, 14, 6); x.fillRect(16, 16, 14, 6); x.fillRect(16, 8, 6, 6); x.fillRect(0, 24, 6, 6);
+    x.fillStyle = "#ececec";
+    x.fillRect(16, 0, 14, 6); x.fillRect(0, 16, 14, 6); x.fillRect(0, 8, 6, 6); x.fillRect(16, 24, 6, 6);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return t;
+  }
+
+  /* ---------- sweep a 2D profile (radial offset, y) around the ring ---------- */
+  function sweep(profile, closed, R, a0, a1, segs, uRep, vRep) {
+    const n = profile.length, cols = closed ? n + 1 : n;
+    const pos = new Float32Array((segs + 1) * cols * 3), uv = new Float32Array((segs + 1) * cols * 2), idx = [];
+    let k = 0, q = 0;
+    for (let i = 0; i <= segs; i++) {
+      const th = a0 + (a1 - a0) * i / segs, s = Math.sin(th), c = Math.cos(th);
+      for (let j = 0; j < cols; j++) {
+        const p = profile[j % n], r = R + p[0];
+        pos[k++] = r * s; pos[k++] = p[1]; pos[k++] = r * c;
+        uv[q++] = th * R * uRep; uv[q++] = j / (cols - 1) * vRep;
+      }
+    }
+    for (let i = 0; i < segs; i++) for (let j = 0; j < cols - 1; j++) {
+      const a = i * cols + j, b = a + cols, c2 = a + 1, d = b + 1;
+      idx.push(a, b, c2, b, d, c2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  }
+  function bandProfile() {                          // rounded, slightly pillowy cross-section, counter-clockwise
+    const T = BAND_T / 2, Hh = BAND_H / 2, r = 0.042, pts = [];
+    const arc = (cx, cy, a0, a1) => { for (let i = 0; i <= 4; i++) { const a = a0 + (a1 - a0) * i / 4; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } };
+    pts.push([-T, 0]);
+    arc(-T + r, -Hh + r, Math.PI, Math.PI * 1.5);
+    arc(T - r, -Hh + r, Math.PI * 1.5, Math.PI * 2);
+    for (let i = 1; i < 8; i++) { const y = (-1 + 2 * i / 8) * (Hh - r); pts.push([T + 0.016 * (1 - Math.pow(y / (Hh - r), 2)), y]); }
+    arc(T - r, Hh - r, 0, Math.PI * 0.5);
+    arc(-T + r, Hh - r, Math.PI * 0.5, Math.PI);
+    return pts;
+  }
+  function ridgeProfile(y) {
+    const pts = [], r = 0.013;
+    for (let i = 0; i < 8; i++) { const a = -Math.PI + i / 8 * Math.PI * 2; pts.push([BAND_T / 2 + 0.004 + r * Math.cos(a), y + r * 1.5 * Math.sin(a)]); }
+    return pts;
+  }
+
+  const band = new THREE.Mesh(new THREE.BufferGeometry(), bandMat);
+  const liner = new THREE.Mesh(new THREE.BufferGeometry(), linerMat);
+  const ridgeA = new THREE.Mesh(new THREE.BufferGeometry(), edgeMat);
+  const ridgeB = new THREE.Mesh(new THREE.BufferGeometry(), edgeMat);
+  collar.add(band, liner, ridgeA, ridgeB);
+
+  /* ---------- side-release buckle (local x = along the band, z = outwards) ---------- */
+  const buckle = new THREE.Group(); collar.add(buckle);
+  const rb = (w, h, d, r, mat, x, y, z) => { const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 4, r), mat); m.position.set(x, y || 0, z || 0); buckle.add(m); return m; };
+  rb(0.32, 0.70, 0.24, 0.07, buckleMat, -0.35, 0, 0.03);                 // male half
+  rb(0.20, 0.48, 0.17, 0.05, buckleHiMat, -0.13, 0, 0.03);               // neck
+  rb(0.56, 0.80, 0.28, 0.08, buckleMat, 0.24, 0, 0.03);                  // female housing
+  rb(0.28, 0.13, 0.20, 0.05, buckleHiMat, 0.20, 0.375, 0.03);            // release tab (top)
+  rb(0.28, 0.13, 0.20, 0.05, buckleHiMat, 0.20, -0.375, 0.03);           // release tab (bottom)
+  {
+    const hs = new THREE.Shape();
+    hs.moveTo(0, -0.46); hs.bezierCurveTo(-0.95, 0.1, -0.5, 0.78, 0, 0.3); hs.bezierCurveTo(0.5, 0.78, 0.95, 0.1, 0, -0.46);
+    const hg = new THREE.ExtrudeGeometry(hs, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 3, curveSegments: 10 });
+    const heart = new THREE.Mesh(hg, buckleHiMat); heart.scale.setScalar(0.19); heart.position.set(0.25, -0.02, 0.17); buckle.add(heart);
+  }
+
+  /* ---------- nickel D-ring + keeper loop ---------- */
+  const ringGroup = new THREE.Group(); collar.add(ringGroup);
+  {
+    const a = BAND_H / 2 + 0.035;
+    const pts = [[0, -a], [0, -a / 2], [0, 0], [0, a / 2], [0, a], [0.1, a + 0.055], [0.26, a], [0.38, a * 0.56], [0.43, 0], [0.38, -a * 0.56], [0.26, -a], [0.1, -a - 0.055]]
+      .map(p => new THREE.Vector3(0, p[1], p[0]));
+    const curve = new THREE.CatmullRomCurve3(pts, true, "centripetal");
+    const dring = new THREE.Mesh(new THREE.TubeGeometry(curve, 72, 0.036, 10, true), metalMat);
+    const pivot = new THREE.Group(); pivot.position.z = 0.05; pivot.rotation.y = -0.62; pivot.add(dring); ringGroup.add(pivot);
+    const keeper = new THREE.Mesh(new RoundedBoxGeometry(0.2, BAND_H + 0.035, 0.1, 4, 0.04), edgeMat); keeper.position.z = 0.035; ringGroup.add(keeper);
+  }
+
+  /* ---------- rivets either side of the name ---------- */
+  const rivetGeo = new THREE.SphereGeometry(0.058, 20, 12);
+  const rivets = [new THREE.Mesh(rivetGeo, edgeMat), new THREE.Mesh(rivetGeo, edgeMat)];
+  rivets.forEach(r => { r.scale.z = 0.45; collar.add(r); });
+
+  /* ---------- soft ground shadow (no shadow maps) ---------- */
+  const shadow = (() => {
+    const c = document.createElement("canvas"); c.width = c.height = 256;
+    const x = c.getContext("2d"), g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+    g.addColorStop(0, "rgba(70,45,110,0.10)"); g.addColorStop(0.55, "rgba(70,45,110,0.16)");
+    g.addColorStop(0.72, "rgba(70,45,110,0.20)"); g.addColorStop(0.86, "rgba(70,45,110,0.07)"); g.addColorStop(1, "rgba(70,45,110,0)");
+    x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.position.y = -BAND_H / 2 - 0.1; m.renderOrder = -1;
+    return m;
+  })();
+  collar.add(shadow);
+
+  /* ---------- letter charms: pool of 10 meshes, geometry cached per character ---------- */
+  let font = null, glyphSize = 0.4;
+  const glyphs = {};
+  const letters = [];
+  for (let i = 0; i < 10; i++) {
+    const mat = new THREE.MeshPhysicalMaterial({ roughness: 0.48, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.45, envMapIntensity: 0.7 });
+    const m = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+    m.visible = false; m.userData = { ch: "", born: -1e9, s: 1 };
+    collar.add(m); letters.push(m);
+  }
+  function glyph(ch) {
+    if (glyphs[ch]) return glyphs[ch];
+    const g = new TextGeometry(ch, {
+      font, size: glyphSize, height: 0.05, curveSegments: 5,
+      bevelEnabled: true, bevelThickness: 0.034, bevelSize: 0.024, bevelOffset: -0.014, bevelSegments: 4
+    });
+    g.computeBoundingBox();
+    const b = g.boundingBox;
+    g.translate(-(b.min.x + b.max.x) / 2, -(b.min.y + b.max.y) / 2, -b.min.z);
+    g.userData.w = b.max.x - b.min.x;
+    return (glyphs[ch] = g);
+  }
+
+  /* ---------- layout ---------- */
+  let R = R0, curSize = null, curName = null, curCollar = null, curLetters = "";
+  const place = (obj, th, rad) => { obj.position.set(rad * Math.sin(th), 0, rad * Math.cos(th)); obj.rotation.y = th; };
+
+  function layoutCollar(size) {
+    R = R0 * (SIZE_SCALE[size] || 1);
+    const half = 0.5 / R;                                          // the band ends tuck inside the buckle
+    const a0 = TH_BUCKLE + half * 0.55, a1 = TH_BUCKLE - half * 0.55 + Math.PI * 2;
+    [band, liner, ridgeA, ridgeB].forEach(m => m.geometry.dispose());
+    band.geometry = sweep(bandProfile(), true, R, a0, a1, 128, 1, 1);
+    const li = BAND_T / 2 + 0.003, lh = BAND_H / 2 - 0.05;
+    liner.geometry = sweep([[-li, lh], [-li, -lh]], false, R, a0, a1, 96, 9, 5);
+    ridgeA.geometry = sweep(ridgeProfile(BAND_H / 2 - 0.075), true, R, a0, a1, 128, 1, 1);
+    ridgeB.geometry = sweep(ridgeProfile(-BAND_H / 2 + 0.075), true, R, a0, a1, 128, 1, 1);
+    place(buckle, TH_BUCKLE, R + 0.01);
+    place(ringGroup, TH_RING, R + BAND_T / 2);
+    shadow.scale.setScalar(R * 2.9);
+  }
+
+  function layoutLetters(name, cols, now) {
+    if (!font) return;
+    const n = name.length, ws = [];
+    let total = 0;
+    for (let i = 0; i < n; i++) { const w = glyph(name[i]).userData.w; ws.push(w); total += w; }
+    total += GAP * Math.max(0, n - 1);
+    const zone = Math.min(LETTER_ZONE, TH_BUCKLE - 0.52 / R - 0.14);   // keep clear of the buckle on small sizes
+    const maxArc = 2 * zone * R;
+    const s = total > maxArc ? maxArc / total : 1;
+    let x = -total * s / 2;
+    const rad = R + BAND_T / 2 + 0.002;
+    for (let i = 0; i < 10; i++) {
+      const m = letters[i];
+      if (i >= n) { m.visible = false; m.userData.ch = ""; continue; }
+      const ch = name[i];
+      if (m.userData.ch !== ch) { m.geometry = glyph(ch); m.userData.ch = ch; m.userData.born = now; }
+      const c = x + ws[i] * s / 2; x += (ws[i] + GAP) * s;
+      place(m, c / R, rad);
+      m.userData.s = s; m.visible = true;
+      const col = new THREE.Color(P.HEX[cols[i]] || "#ffffff");
+      if (!m.userData.t) { m.userData.t = col.clone(); m.material.color.copy(col); } else m.userData.t.copy(col);
+    }
+    const halfAng = (total * s / 2) / R;
+    const rth = Math.min(Math.max(halfAng + 0.15, 0.56), zone + 0.09);
+    place(rivets[0], -rth, R + BAND_T / 2 + 0.012); place(rivets[1], rth, R + BAND_T / 2 + 0.012);
+  }
+
+  function setCollarColour(hex) {
+    const base = new THREE.Color(hex);
+    tint(bandMat, base);
+    tint(edgeMat, base.clone().offsetHSL(0, 0.03, -0.055));
+    tint(buckleMat, base.clone().offsetHSL(0, 0.05, -0.03));
+    tint(buckleHiMat, base.clone().offsetHSL(0, 0.02, 0.035));
+    tint(linerMat, base.clone().lerp(new THREE.Color(0xffffff), 0.5));
+  }
+
+  function sync(s) {
+    const now = performance.now();
+    if (s.size !== curSize) { curSize = s.size; layoutCollar(s.size); curName = null; }
+    if (s.collar !== curCollar) { curCollar = s.collar; setCollarColour(P.HEX[s.collar]); }
+    const lk = s.letters.join(",");
+    if (s.name !== curName || lk !== curLetters) {
+      if (font) {
+        if (curName !== null && !dragging) { returning = true; holdUntil = now + 4200; }   // bring the name back to the front while editing
+        curName = s.name; curLetters = lk;
+      }
+      layoutLetters(s.name, s.letters, now);
+    }
+    needs = true;
+  }
+
+  /* ---------- camera + controls ---------- */
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true; controls.dampingFactor = 0.08;
+  controls.enablePan = false; controls.enableZoom = false;
+  controls.rotateSpeed = 0.8;
+  controls.minPolarAngle = Math.PI * 0.2; controls.maxPolarAngle = Math.PI * 0.58;
+  canvas.style.touchAction = "pan-y";             // horizontal drag spins the collar, vertical swipe still scrolls the page
+  controls.autoRotateSpeed = 1.6;                 // slow and gentle: about 37 s per turn
+  let dragging = false, holdUntil = 0, returning = false;
+  controls.addEventListener("start", () => { dragging = true; returning = false; document.getElementById("hint").classList.add("gone"); });
+  controls.addEventListener("end", () => { dragging = false; holdUntil = performance.now() + 2200; });
+
+  function fitDistance(aspect) {
+    const t = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+    const halfW = R0 + 0.5, halfH = 0.95;
+    return Math.max(halfW / (t * aspect), halfH / t) + 0.72;
+  }
+  function homePose(dist) {
+    camera.position.set(Math.sin(HOME.az) * Math.cos(HOME.el), Math.sin(HOME.el), Math.cos(HOME.az) * Math.cos(HOME.el)).multiplyScalar(dist);
+    camera.lookAt(0, 0, 0);
+  }
+  function resize() {
+    const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    const d = fitDistance(camera.aspect);
+    controls.minDistance = controls.maxDistance = d;
+    needs = true;
+  }
+  let needs = true;
+  controls.target.set(0, -0.04, 0);
+  homePose(fitDistance(1.3));
+  resize();
+  if ("ResizeObserver" in window) new ResizeObserver(resize).observe(stage); else window.addEventListener("resize", resize);
+
+  /* ---------- render loop: gentle auto-rotate, colour tweens, letter pops ---------- */
+  let last = performance.now();
+  const UP = new THREE.Vector3(0, 1, 0);
+  const easeOutBack = k => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); };
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const still = reduceMotion.matches;
+    if (returning && !dragging) {                               // ease the camera round to the front view
+      let d = HOME.az - controls.getAzimuthalAngle();
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      if (Math.abs(d) < 0.004) returning = false;
+      else camera.position.sub(controls.target).applyAxisAngle(UP, still ? d : d * Math.min(1, dt * 6)).add(controls.target);
+    }
+    controls.autoRotate = !still && !dragging && !returning && now > holdUntil;
+    controls.update();
+    const kk = still ? 1 : Math.min(1, dt * 12);
+    tweens.forEach(t => t.mat.color.lerp(t.target, kk));
+    for (let i = 0; i < 10; i++) {
+      const m = letters[i]; if (!m.visible) continue;
+      if (m.userData.t) m.material.color.lerp(m.userData.t, kk);
+      const k = still ? 1 : Math.min(1, (now - m.userData.born) / 420);
+      m.scale.setScalar(m.userData.s * (k >= 1 ? 1 : 0.55 + 0.45 * easeOutBack(k)));
+    }
+    renderer.render(scene, camera);
+  }
+
+  /* ---------- snapshot for the share card (fixed front pose, transparent background) ---------- */
+  function snapshot(w, h) {
+    const keep = { pos: camera.position.clone(), quat: camera.quaternion.clone(), aspect: camera.aspect, rot: collar.rotation.y, y: collar.position.y, pr: renderer.getPixelRatio() };
+    const size = renderer.getSize(new THREE.Vector2());
+    tweens.forEach(t => t.mat.color.copy(t.target));
+    letters.forEach(m => { if (m.visible) { if (m.userData.t) m.material.color.copy(m.userData.t); m.scale.setScalar(m.userData.s); } });
+    collar.rotation.y = 0; collar.position.y = 0;
+    renderer.setPixelRatio(1); renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    homePose(fitDistance(camera.aspect));
+    renderer.render(scene, camera);
+    const out = document.createElement("canvas"); out.width = w; out.height = h;
+    out.getContext("2d").drawImage(renderer.domElement, 0, 0);
+    renderer.setPixelRatio(keep.pr); renderer.setSize(size.x, size.y, false);
+    camera.aspect = keep.aspect; camera.updateProjectionMatrix();
+    camera.position.copy(keep.pos); camera.quaternion.copy(keep.quat);
+    collar.rotation.y = keep.rot; collar.position.y = keep.y;
+    renderer.render(scene, camera);
+    return out;
+  }
+
+  canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); stage.classList.remove("is3d"); P.scene = null; });
+  canvas.addEventListener("webglcontextrestored", () => { stage.classList.add("is3d"); P.scene = api; });
+
+  /* ---------- boot: build the collar, then load the letter font ---------- */
+  const api = { snapshot, camera, collar, letters, renderer };
+  P.subscribe(sync);
+  const loader = new FontLoader();
+  (function loadFont(i) {
+    if (i >= FONT_URLS.length) return;             // no font: stay on the 2D preview
+    loader.load(FONT_URLS[i], f => {
+      font = f;
+      // normalise so capital letters are CAP_H tall whatever the typeface metrics are
+      const probe = new THREE.ShapeGeometry(f.generateShapes("H", 1)); probe.computeBoundingBox();
+      glyphSize = CAP_H / (probe.boundingBox.max.y - probe.boundingBox.min.y); probe.dispose();
+      sync(P.state);
+      letters.forEach(m => { m.userData.born = -1e9; });
+      requestAnimationFrame(frame);
+      stage.classList.add("is3d");
+      P.scene = api;
+    }, undefined, () => loadFont(i + 1));
+  })(0);
+}
+</script>
+</body>
+</html>
