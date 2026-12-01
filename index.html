@@ -648,13 +648,17 @@ function charmSeq(s) {
   return a;
 }
 /* Which items carry the name & charms. Always consistent with the add-ons that are switched on. */
+/* Name & charms never go on the harness for new designs. Only an order restored from an old link that put them there
+   (state.legacyHarness, set by decodeOrder) still shows/prices harness charms, so Pawstel can see what that link ordered. */
 function placeItems(s) {
-  const p = s.place;
+  const p = s.place, H = !!(s.legacyHarness && s.harness);
   if (p === "leash" && s.leash) return ["leash"];
-  if (p === "harness" && s.harness) return ["harness"];
-  if (p === "all" && (s.leash || s.harness)) return ["collar"].concat(s.leash ? ["leash"] : [], s.harness ? ["harness"] : []);
+  if (p === "harness" && H) return ["harness"];
+  if (p === "all" && (s.leash || H)) return ["collar"].concat(s.leash ? ["leash"] : [], H ? ["harness"] : []);
   return ["collar"];
 }
+/* show "name goes on ..." wording only when there is a real choice (a leash) or a restored old order placed it elsewhere */
+const placeShown = s => !!s.leash || placeItems(s).some(x => x !== "collar");
 const placeLabel = s => { const a = placeItems(s).join(" + "); return a.charAt(0).toUpperCase() + a.slice(1); };
 function calcPrice(s, leash, harness) {
   if (!s || typeof s !== "object") s = { name: s, leash, harness };
@@ -689,7 +693,8 @@ const state = {
   harness: false,
   sStart: "", sStartCol: "Butter",   // shape charm before the name ("" = none)
   sEnd: "",   sEndCol: "Butter",     // shape charm after the name
-  place: "collar"                    // collar | leash | harness | all : where the name & charms go
+  place: "collar",                   // collar | leash | all (= collar + leash) : where the name & charms go
+  legacyHarness: false               // true only for an order restored from an old link that put charms on the harness
 };
 const shapeAuto = { start: true, end: true };   // until the customer picks a colour, a shape uses its usual colour
 const listeners = [];
@@ -701,34 +706,37 @@ function applyMode() {
   else if (state.mode === "single")  state.letters = Array.from({ length: n }, () => state.single);
   else                               state.letters = Array.from({ length: n }, (_, i) => state.letters[i] || rainbowAt(i));
 }
+function edit() { if (state.legacyHarness) { state.legacyHarness = false; normPlace(); } emit(); }   // a customer change
 function setName(raw) {
   const name = sanitizeName(raw);
   if (!name.length && state.mode === "custom") state.mode = "rainbow";
-  state.name = name; applyMode(); emit();
+  state.name = name; applyMode(); edit();
 }
-function setCollar(c)  { if (COLLAR_COLOURS.some(x => x.name === c)) { state.collar = c; emit(); } }
-function setMode(m)    { state.mode = m; applyMode(); emit(); }
-function setSingle(c)  { state.single = c; state.mode = "single"; applyMode(); emit(); }
+function setCollar(c)  { if (COLLAR_COLOURS.some(x => x.name === c)) { state.collar = c; edit(); } }
+function setMode(m)    { state.mode = m; applyMode(); edit(); }
+function setSingle(c)  { state.single = c; state.mode = "single"; applyMode(); edit(); }
 function cycleLetter(i) {
   if (i < 0 || i >= state.name.length) return;
   const names = LETTER_COLOURS.map(c => c.name);
   state.letters[i] = names[(names.indexOf(state.letters[i]) + 1) % names.length];
-  state.mode = "custom"; emit();
+  state.mode = "custom"; edit();
 }
-function setSize(s)    { state.size = s; emit(); }
-function normPlace()   { if (!/^(collar|leash|harness|all)$/.test(state.place) || placeItems(state).join() === "collar") state.place = "collar"; }
-function toggle(k)     { state[k] = !state[k]; if (state[k] && typeof photoOff === "object") photoOff[k] = false; normPlace(); emit(); }
-function setPlace(p)   { state.place = p; normPlace(); emit(); }
+function setSize(s)    { state.size = s; edit(); }
+function normPlace()   {                        // valid places: collar, leash, all (collar + leash); harness is never a place
+  if (!/^(collar|leash|all)$/.test(state.place) || !state.leash) state.place = "collar";
+}
+function toggle(k)     { state.legacyHarness = false; state[k] = !state[k]; if (state[k] && typeof photoOff === "object") photoOff[k] = false; normPlace(); edit(); }
+function setPlace(p)   { state.legacyHarness = false; state.place = p; normPlace(); edit(); }
 const slotKey = slot => slot === "start" ? "sStart" : "sEnd";
 function setShape(slot, type) {
   if (type && !SHAPE[type]) return;
   const K = slotKey(slot); state[K] = type || "";
   if (type && shapeAuto[slot]) state[K + "Col"] = SHAPE[type].def;
-  emit();
+  edit();
 }
 function setShapeColour(slot, c) {
   if (!LETTER_COLOURS.some(x => x.name === c)) return;
-  state[slotKey(slot) + "Col"] = c; shapeAuto[slot] = false; emit();
+  state[slotKey(slot) + "Col"] = c; shapeAuto[slot] = false; edit();
 }
 function cycleShape(slot) {
   const names = LETTER_COLOURS.map(c => c.name), K = slotKey(slot) + "Col";
@@ -751,7 +759,7 @@ function buildSummary(s, meta) {
   if (meta) L.push("Order " + meta.id + " · " + meta.when + " (Dubai)");
   L.push("Dog's name: " + (s.name || (p.shapes ? "(no name, charms only)" : "(no name, plain collar)")));
   if (p.charms) L.push("Charms: " + charmText(s));
-  if (p.charms && (s.leash || s.harness)) L.push("Name & charms go on: " + placeLabel(s));
+  if (p.charms && placeShown(s)) L.push("Name & charms go on: " + placeLabel(s));
   L.push("Collar colour: " + s.collar);
   L.push("Size: " + sizeLabel(s.size));
   L.push("Add-ons: " + (p.trio ? "Trio set (collar + leash + harness)" : s.leash ? "Matching leash" : s.harness ? "Matching harness" : "None"));
@@ -800,7 +808,7 @@ function decodeOrder(str) {
   if (!/^[0-9a-z]{1,8}$/.test(tm)) return null;
   const t = parseInt(tm, 36); if (!(t >= MIN_T && t <= MAX_T)) return null;
   const s = { name, collar, letters: lets.split("").map(c => fromCode(LETTER_CODE, c)), size: SIZES[+si], leash: !!(+fl & 1), harness: !!(+fl & 2),
-              sStart: "", sStartCol: "Butter", sEnd: "", sEndCol: "Butter", place: "collar" };
+              sStart: "", sStartCol: "Butter", sEnd: "", sEndCol: "Butter", place: "collar", legacyHarness: false };
   if (v === "2") {
     const sh = f[6], pc = f[7];
     if (!/^(xx|[hspf][lbyp]){2}$/.test(sh) || !/^[clha]$/.test(pc)) return null;
@@ -810,6 +818,7 @@ function decodeOrder(str) {
     if ((pc === "l" && !s.leash) || (pc === "h" && !s.harness) || (pc === "a" && !s.leash && !s.harness)) return null;
     if (pc !== "c" && !name && !s.sStart && !s.sEnd) return null;
     s.place = { c: "collar", l: "leash", h: "harness", a: "all" }[pc];
+    s.legacyHarness = pc === "h" || (pc === "a" && s.harness);   // old link with charms on the harness: restore-only
   }
   return { s, meta: { id: "PW-" + id, t, when: dubaiTime(new Date(t * 60000)) } };
 }
@@ -929,7 +938,7 @@ function renderUI(s) {
     b.setAttribute("aria-label", (c.shape ? SHAPE[c.shape].label + " charm" : "Letter " + c.ch) + ", " + c.col + ". Tap to change colour.");
   });
   const tag = $("placeTag");
-  tag.hidden = !(addOn && seq.length);
+  tag.hidden = !(placeShown(s) && seq.length);
   if (!tag.hidden) tag.textContent = "Name & charms on: " + placeLabel(s);
 
   // 2D fallback collar
@@ -939,7 +948,7 @@ function renderUI(s) {
     ? '<span class="s" style="color:' + HEX[c.col] + '">' + shapeSvg(c.shape) + "</span>"
     : '<span style="color:' + HEX[c.col] + '">' + c.ch + "</span>").join("");
   $("c2dNote").textContent = addOn
-    ? (p.trio ? "+ matching leash + harness" : s.leash ? "+ matching leash" : "+ matching harness") + (seq.length ? " · name on " + placeLabel(s).toLowerCase() : "")
+    ? (p.trio ? "+ matching leash + harness" : s.leash ? "+ matching leash" : "+ matching harness") + (seq.length && placeShown(s) ? " · name on " + placeLabel(s).toLowerCase() : "")
     : "";
 
   // name
@@ -999,15 +1008,13 @@ function renderUI(s) {
   }
 
   // where the name & charms go (only when there is a leash and/or harness)
-  $("placeBox").hidden = !addOn;
-  const placeKey = (s.leash ? "L" : "") + (s.harness ? "H" : "");
+  $("placeBox").hidden = !s.leash;                 // only a leash gives a choice: Collar / Leash / Both
+  const placeKey = s.leash ? "L" : "";
   if (placeKey !== prevPlaceKey) {
     prevPlaceKey = placeKey;
     const seg = $("placeSeg"); seg.innerHTML = "";
     const opts = [["collar", "Collar"]];
-    if (s.leash) opts.push(["leash", "Leash"]);
-    if (s.harness) opts.push(["harness", "Harness"]);
-    if (addOn) opts.push(["all", p.trio ? "All 3" : "Both"]);
+    if (s.leash) opts.push(["leash", "Leash"], ["all", "Both"]);
     opts.forEach(o => {
       const b = document.createElement("button");
       b.type = "button"; b.dataset.p = o[0]; b.textContent = o[1]; b.setAttribute("aria-pressed", "false");
@@ -1024,7 +1031,7 @@ function renderUI(s) {
   // summary
   $("rows").innerHTML = p.items.map(it =>
     "<li><span>" + it.label + (it.sub ? "<small>" + it.sub + "</small>" : "") + "</span><span>" + aed(it.amount) + "</span></li>").join("");
-  $("designLine").textContent = s.collar + " collar · Size " + sizeLabel(s.size) + (addOn && seq.length ? " · name on " + placeLabel(s).toLowerCase() : "");
+  $("designLine").textContent = s.collar + " collar · Size " + sizeLabel(s.size) + (placeShown(s) && seq.length ? " · name on " + placeLabel(s).toLowerCase() : "");
   const t = aed(p.total);
   $("total").textContent = t; $("total2").textContent = t;
   if (prevTotal !== null && prevTotal !== p.total) {
@@ -1260,7 +1267,7 @@ function drawCollar2D(ctx, cx, cy, w, s) {     // used when the 3D snapshot is u
   });
   if (s.leash || s.harness) {
     ctx.font = "800 " + Math.round(w * .036) + "px Nunito, sans-serif"; ctx.fillStyle = "#6A5A8C";
-    ctx.fillText((p.trio ? "+ matching leash + harness" : s.leash ? "+ matching leash" : "+ matching harness") + (p.charms ? "  ·  name on " + placeLabel(s).toLowerCase() : ""), cx, y + h + w * .09);
+    ctx.fillText((p.trio ? "+ matching leash + harness" : s.leash ? "+ matching leash" : "+ matching harness") + (p.charms && placeShown(s) ? "  ·  name on " + placeLabel(s).toLowerCase() : ""), cx, y + h + w * .09);
   }
   ctx.restore();
 }
@@ -1355,7 +1362,7 @@ function buildOrderCard(meta) {
   const sz = n ? Math.min(108, Math.floor((TW - TG * (perRow - 1)) / perRow)) : 0, rowH = sz + (hasShape ? 120 : 92);
   const oName = 58, oLet = oName + 70, oTiles = oLet + 34;
   let o = n ? oTiles + rows * rowH : oLet + 66;
-  const oPlace = o; if (addOn && n) o += 66;
+  const oPlace = o; if (placeShown(s) && n) o += 66;
   const oCol = o, oSize = oCol + 66, oAdd = oSize + 66, oAddNote = oAdd + 44;
   const detailH = (addOn ? oAddNote : oAdd) + 52;
   const priceH = 70 + items * 64 + 150;
@@ -1424,7 +1431,7 @@ function buildOrderCard(meta) {
       });
     });
   }
-  if (addOn && n) { label("Name goes on", top + oPlace); value(placeLabel(s) + (p.where.length > 1 ? "  (charms for each)" : ""), VX, top + oPlace); }
+  if (placeShown(s) && n) { label("Name goes on", top + oPlace); value(placeLabel(s) + (p.where.length > 1 ? "  (charms for each)" : ""), VX, top + oPlace); }
   // collar colour
   const yc = top + oCol; label("Collar colour", yc);
   ctx.fillStyle = HEX[s.collar]; ctx.beginPath(); ctx.arc(VX + 22, yc, 22, 0, Math.PI * 2); ctx.fill();
